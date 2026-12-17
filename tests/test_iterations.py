@@ -1,3 +1,11 @@
+"""
+Regression tests on the average number of iterations per time step.
+
+The expected values are those produced by the code at commit 94f910c, not those of the
+reference paper: these tests check that refactoring does not change the behaviour of the
+solvers and preconditioners.
+"""
+
 import pytest
 from scipy.sparse.linalg import cg, gmres
 
@@ -14,6 +22,7 @@ from simulation_setup import run_solver
     ],
 )
 def test_example1_iterations(n, expected_strang, expected_tau):
+    """Example 1 is not penalized, so only the PCG preconditioners are tested."""
     ex = Example1([n], [n], M=10, T=1.0, l=5)
     ex.set_example(n, n)
 
@@ -37,6 +46,11 @@ def test_example1_iterations(n, expected_strang, expected_tau):
 )
 def test_penalized_examples_iterations(example_class, n, expected_strang, expected_tau,
                                        expected_strang_split, expected_tau_split):
+    """
+    Examples 2 and 3 are penalized, so the split preconditioners (GMRES) are tested as well.
+    callback_type="pr_norm" makes SciPy's GMRES call the callback at every iteration
+    (by default it is called once per restart cycle), so iterations are counted correctly.
+    """
     ex = example_class([n], [n], M=10, T=1.0, l=5, eta=1e-2)
     ex.set_example(n, n)
 
