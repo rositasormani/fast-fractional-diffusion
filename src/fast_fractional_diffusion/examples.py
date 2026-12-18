@@ -5,7 +5,6 @@ Numerical examples and problem setup module.
 from abc import ABC, abstractmethod
 from typing import Tuple, Optional
 import numpy as np
-import numpy.typing as npt
 from scipy.special import gamma
 
 from .operators import Operators, Penalization
@@ -20,8 +19,6 @@ class BaseExample(ABC):
 
   def __init__(
     self,
-    n1_arr: npt.ArrayLike,
-    n2_arr: npt.ArrayLike,
     M: int,
     T: float,
     l: int
@@ -30,8 +27,6 @@ class BaseExample(ABC):
     Initializes shared time-dependent and fractional coefficients.
 
     Args:
-      n1_arr (array_like): 1D array with number of spatial points in x direction (for preallocation).
-      n2_arr (array_like): 1D array with number of spatial points in y direction (for preallocation).
       M (int): Number of time grid points.
       T (float): Final time instant.
       l (int): Number of integral discretization grid points.
@@ -64,9 +59,22 @@ class BaseExample(ABC):
     self.u1: Optional[np.ndarray] = None
     self.u_exact: Optional[np.ndarray] = None
 
-    # Precompute omega coefficients (Toeplitz generators for Bx, By)
-    n_max = np.max((np.max(n1_arr), np.max(n2_arr)))
+    self._base_factor = 0.5 * self.dt * self.dalpha * gamma(5.0 - self.alpha)
 
+  def _compute_omega(self, n_max: int) -> np.ndarray:
+    """
+    Computes the omega coefficients, from which set_example builds the generators of the
+    Toeplitz matrices Bx and By, for all quadrature nodes alpha.
+
+    They are recomputed for each grid size instead of once for the largest size: the cost
+    is O(l * n_max), negligible compared to the solve.
+
+    Args:
+      n_max (int): Largest number of grid points along an axis, max(n1, n2).
+
+    Returns:
+      np.ndarray: Array of shape (l, n_max + 1); row j holds the coefficients for alpha[j].
+    """
     alpha2 = self.alpha**2
     gamma_1 = (alpha2 + 3.0 * self.alpha + 2.0) / 12.0
     gamma_0 = (4.0 - alpha2) / 6.0
@@ -76,13 +84,11 @@ class BaseExample(ABC):
     g_coeffs = (k_indices - self.alpha[:, np.newaxis] - 1.0) / k_indices
     g = np.hstack([np.ones((self.l, 1)), np.cumprod(g_coeffs, axis=1)])
 
-    self._omega = (
+    return (
       gamma_1[:, np.newaxis] * g 
       + gamma_0[:, np.newaxis] * np.pad(g[:, :-1], ((0, 0), (1, 0)))
       + gamma_m1[:, np.newaxis] * np.pad(g[:, :-2], ((0, 0), (2, 0)))
     )
-
-    self._base_factor = 0.5 * self.dt * self.dalpha * gamma(5.0 - self.alpha)
 
   def set_example(self, n1: int, n2: int) -> None:
     """
@@ -106,12 +112,15 @@ class BaseExample(ABC):
     self.X, self.Y = np.meshgrid(x, y, indexing="ij")
 
     # Compute generators for the Toeplitz matrices Bx and By
+    n_max = max(n1, n2)
+    omega = self._compute_omega(n_max)
+
     cx = self._base_factor / (h1**self.alpha)
-    vecx = np.sum(self._omega * cx[:, np.newaxis], axis=0)
+    vecx = np.sum(omega * cx[:, np.newaxis], axis=0)
     self.bx = np.concatenate(([2.0 * vecx[1], vecx[0] + vecx[2]], vecx[3:n1 + 1]))
 
     cy = self._base_factor / (h2**self.alpha)
-    vecy = np.sum(self._omega * cy[:, np.newaxis], axis=0)
+    vecy = np.sum(omega * cy[:, np.newaxis], axis=0)
     self.by = np.concatenate(([2.0 * vecy[1], vecy[0] + vecy[2]], vecy[3:n2 + 1]))
 
   def _compute_rhs(self, u_new: np.ndarray, u_curr: np.ndarray, t: float) -> np.ndarray:
@@ -198,14 +207,12 @@ class PenalizedBaseExample(BaseExample, ABC):
 
   def __init__(
     self,
-    n1_arr: npt.ArrayLike,
-    n2_arr: npt.ArrayLike,
     M: int,
     T: float,
     l: int,
     eta: float,
   ) -> None:
-    super().__init__(n1_arr, n2_arr, M, T, l)
+    super().__init__(M, T, l)
     self.eta = eta
     self.is_penalized = True
 

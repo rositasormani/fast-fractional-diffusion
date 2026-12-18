@@ -22,7 +22,7 @@ from fast_fractional_diffusion import Example1, Example2, Example3, run_solver
 )
 def test_example1_iterations(n, expected_strang, expected_tau):
     """Example 1 is not penalized, so only the PCG preconditioners are tested."""
-    ex = Example1([n], [n], M=10, T=1.0, l=5)
+    ex = Example1(M=10, T=1.0, l=5)
     ex.set_example(n, n)
 
     _, iters_strang, _ = run_solver(ex, ex.strang, cg, rtol=1e-8, atol=0.0, reps=1)
@@ -50,7 +50,7 @@ def test_penalized_examples_iterations(example_class, n, expected_strang, expect
     callback_type="pr_norm" makes SciPy's GMRES call the callback at every iteration
     (by default it is called once per restart cycle), so iterations are counted correctly.
     """
-    ex = example_class([n], [n], M=10, T=1.0, l=5, eta=1e-2)
+    ex = example_class(M=10, T=1.0, l=5, eta=1e-2)
     ex.set_example(n, n)
 
     _, iters_strang, _ = run_solver(ex, ex.strang, cg, rtol=1e-8, atol=0.0, reps=1)

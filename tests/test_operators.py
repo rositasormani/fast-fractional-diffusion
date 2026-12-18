@@ -28,7 +28,7 @@ def test_fft_matvec_matches_dense_matrix(example_class, kwargs):
     """
     n1 = 12
     n2 = 9
-    ex = example_class([n1], [n2], M=10, T=1.0, l=5, **kwargs)
+    ex = example_class(M=10, T=1.0, l=5, **kwargs)
     ex.set_example(n1, n2)
 
     rng = np.random.default_rng(0)

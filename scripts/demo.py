@@ -114,9 +114,9 @@ def main():
 
   example_class = EXAMPLES[args.example]
   if args.example == 1:
-    ex = example_class([args.n], [args.n], M=M, T=T, l=L)
+    ex = example_class(M=M, T=T, l=L)
   else:
-    ex = example_class([args.n], [args.n], M=M, T=T, l=L, eta=ETA)
+    ex = example_class(M=M, T=T, l=L, eta=ETA)
 
   run_demo(
     ex=ex,
