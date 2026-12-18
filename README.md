@@ -87,8 +87,8 @@ The Strang iteration counts match the paper exactly. The Tau counts agree within
 |    └── DistributedFDE.pdf     # The reference paper
 ├── src
 |    ├── main.py                # Entry point
-|    ├── simulation_setup.py    # Iterative solver wrapper and 3D plotting
-|    └── examples_setup.py      # Core math operators and example definitions
+|    ├── solvers.py    # Iterative solver wrapper and 3D plotting
+|    └── examples.py      # Core math operators and example definitions
 ├── requirements.txt            # Tested package versions
 ├── LICENSE                     # MIT License
 └── README.md                   # Project documentation
@@ -103,12 +103,12 @@ The Strang iteration counts match the paper exactly. The Tau counts agree within
 * Calls `benchmark_preconditioners()` to evaluate convergence rates (average number of iterations per time step), execution time (CPU seconds) and relative 2-norm errors.
 * Outputs pandas DataFrames and displays 3D surface comparisons.
 
-**`simulation_setup.py`**:
+**`solvers.py`**:
 * `IterationCounter`: Tracks iteration counts for SciPy iterative solvers.
 * `run_solver()`: Manages time-stepping, executes solvers (`cg`, `gmres`) and returns average iterations and CPU times over multiple repetitions (`reps`).
 * `plot_solution()`: Generates 3D Matplotlib surface plots of the approximate solution and, when available, the exact solution.
 
-**`examples_setup.py`**:
+**`examples.py`**:
 * `Penalization`: Dataclass handling domain geometry masks and penalization parameters.
 * `Operators`: SciPy `LinearOperator` wrappers for fast Toeplitz matrix-vector products (via circulant embedding and FFT) and preconditioner applications (via 2D FFT for Strang circulant preconditioner and via 2D DST-I for Tau preconditioners).
 * `BaseExample`: Abstract base class setting up temporal grids, quadrature grids ($\alpha$), and weights ($\omega$).

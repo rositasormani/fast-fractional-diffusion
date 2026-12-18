@@ -12,8 +12,8 @@ import numpy as np
 import pytest
 from scipy.sparse.linalg import cg
 
-from fast_fractional_diffusion.examples_setup import Example1, Example2, Example3
-from fast_fractional_diffusion.simulation_setup import run_solver
+from fast_fractional_diffusion.examples import Example1, Example2, Example3
+from fast_fractional_diffusion.solvers import run_solver
 
 
 def test_example1_relative_error_is_small():

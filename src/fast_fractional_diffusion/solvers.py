@@ -8,7 +8,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from scipy.sparse.linalg import cg, LinearOperator
 
-from .examples_setup import BaseExample
+from .examples import BaseExample
 
 
 class IterationCounter:
