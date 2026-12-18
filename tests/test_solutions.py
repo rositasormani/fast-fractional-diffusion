@@ -3,6 +3,7 @@ Tests on the computed solutions.
 
 Examples 1 and 2 have an exact solution, so their relative error is checked against
 a threshold. Example 3 has none, so its solution is checked against a reference value.
+Finally, the dense direct solver is checked against the preconditioned iterative solver.
 
 All tests use n = 32: on finer grids the error stops decreasing (see below), so a finer
 grid would only make the tests slower.
@@ -12,7 +13,7 @@ import numpy as np
 import pytest
 from scipy.sparse.linalg import cg
 
-from fast_fractional_diffusion import Example1, Example2, Example3, run_solver
+from fast_fractional_diffusion import Example1, Example2, Example3, run_solver, run_dense_solver
 
 
 def test_example1_relative_error_is_small():
@@ -63,3 +64,31 @@ def test_example3_solution():
     max_u_appr = np.abs(u_appr).max()
 
     assert max_u_appr == pytest.approx(0.1327845418663289, rel=1e-6)
+
+
+@pytest.mark.parametrize(
+    "example_class, kwargs",
+    [
+        (Example1, {}),
+        (Example2, {"eta": 1e-2}),
+        (Example3, {"eta": 1e-2})
+    ]
+)
+def test_dense_solution_matches_iterative(example_class, kwargs):
+    """
+    The dense solver is exact up to round-off, while CG stops once the relative residual
+    is below rtol, so the two solutions must agree within rtol (measured differences:
+    5.8e-10, 1.7e-10 and 2.8e-9 for examples 1, 2 and 3).
+    Running all three examples also checks the penalization (examples 2 and 3) and the
+    initial step u1 (example 3) in the dense solver.
+    """
+    n = 32
+    ex = example_class([n], [n], M=10, T=1.0, l=5, **kwargs)
+    ex.set_example(n, n)
+
+    rtol = 1e-8
+    u_appr, _, _ = run_solver(ex, ex.tau, cg, rtol, atol=0.0, reps=1)
+    u_dense, _, _ = run_dense_solver(ex, reps=1)
+
+    rel_error = np.linalg.norm(u_dense - u_appr) / np.linalg.norm(u_dense)
+    assert rel_error < rtol
