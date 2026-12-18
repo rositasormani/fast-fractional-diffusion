@@ -16,8 +16,8 @@ import pandas as pd
 from scipy.linalg import norm
 from scipy.sparse.linalg import cg, gmres
 
-from examples_setup import BaseExample, Example1, Example2, Example3
-from simulation_setup import run_solver, plot_solution
+from fast_fractional_diffusion.examples_setup import BaseExample, Example1, Example2, Example3
+from fast_fractional_diffusion.simulation_setup import run_solver, plot_solution
 
 
 def benchmark_preconditioners(

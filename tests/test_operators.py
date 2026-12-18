@@ -10,7 +10,7 @@ import numpy as np
 import pytest
 from scipy.linalg import toeplitz
 
-from examples_setup import Example1, Example2, Example3
+from fast_fractional_diffusion.examples_setup import Example1, Example2, Example3
 
 
 def dense_coefficient_matrix(ex):

@@ -1,0 +1,1 @@
+"""Fast solvers for 2D Riesz distributed-order space-fractional diffusion equations."""
