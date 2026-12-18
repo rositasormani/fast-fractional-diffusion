@@ -1,17 +1,22 @@
 """
-Main script to benchmark Strang and Tau preconditioners for CG and GMRES solvers
-applied to time-dependent Fractional Differential Equations (FDEs).
+Demo: solves one example on one n x n grid with every preconditioner suited to it.
 
-Evaluates:
-  - Convergence rates (average iterations per time step)
-  - Computational efficiency (CPU execution times)
-  - Numerical accuracy (relative 2-norm error against the exact solution, when available)
+Prints, for each preconditioner, the average iterations and CPU time per time step,
+then the relative error against the exact solution (Examples 1 and 2 only), and
+plots the computed solution.
+
+Usage (from the repository root):
+  python scripts/demo.py --example 2 --n 64
+  python scripts/demo.py --help
+
+For the comparison across grid sizes and with the unpreconditioned and dense solvers,
+see the benchmark script.
 
 Reference:
   Numerical Linear Algebra with Applications (DOI: 10.1002/nla.2536).
 """
 
-from typing import Sequence
+import argparse
 import pandas as pd
 from scipy.linalg import norm
 from scipy.sparse.linalg import cg, gmres
@@ -20,108 +25,108 @@ from fast_fractional_diffusion import BaseExample, Example1, Example2, Example3,
 from fast_fractional_diffusion.plotting import plot_solution
 
 
-def benchmark_preconditioners(
+# Fixed parameters (not exposed on the command line)
+M = 10        # Number of time steps
+T = 1.0       # Final time
+L = 5         # Quadrature points for the distributed order
+ETA = 1e-2    # Penalty parameter (Examples 2 and 3)
+RTOL = 1e-8
+ATOL = 0.0
+REPS = 10
+
+EXAMPLES = {1: Example1, 2: Example2, 3: Example3}
+
+
+def run_demo(
   ex: BaseExample,
-  x_mesh_sizes: Sequence[int] | int,
-  y_mesh_sizes: Sequence[int] | int,
+  n: int,
   rtol: float = 1e-08,
   atol: float  = 0.0,
-  reps: int = 10
+  reps: int = 10,
+  plot: bool = True,
 ):
   """
-  - Benchmarks convergence rates, CPU execution times and numerical error for the
-  given example setup;
-  - Plots the approximate solution against the exact solution (if available).
+  Solves the example on an n x n grid with CG and the Strang and Tau preconditioners,
+  plus GMRES with the split preconditioners for the penalized examples (2 and 3).
+  Prints the average iterations and CPU time per time step for each preconditioner and,
+  when the exact solution is known, the relative 2-norm error of the solution.
 
   Args:
-    ex (BaseExample): Initialized BaseExample class instance.
-    x_mesh_sizes (Sequence[int] | int): List of spatial grid sizes along the x axis (n1).
-    y_mesh_sizes (Sequence[int] | int): List of spatial grid sizes along the y axis (n2).
-    rtol (float, optional): Relative tolerance for iterative solvers (default: 1e-08).
-    atol (float, optional): Absolute tolerance for iterative solvers (default: 0.0).
-    reps (int, optional): Number of repetitions for CPU time benchmarking (default: 10).
+    ex (BaseExample): Example to solve.
+    n (int): Number of grid points along each axis (n1 = n2 = n).
+    rtol (float, optional): Relative tolerance for the iterative solvers (default: 1e-08).
+    atol (float, optional): Absolute tolerance for the iterative solvers (default: 0.0).
+    reps (int, optional): Repetitions of each solve, to get reliable CPU times (default: 10).
+    plot (bool, optional): Whether to plot the computed solution (default: True).
   """
-  iterations_records = []
-  cpu_records = []
-  error_records = []
+  # Set the linear operators
+  ex.set_example(n, n)
 
-  if type(x_mesh_sizes) == int:
-    x_mesh_sizes = [x_mesh_sizes]
-  if type(y_mesh_sizes) == int:
-    y_mesh_sizes = [y_mesh_sizes]
+  # CG METHOD
+  u_appr, iter_S, cpu_S = run_solver(ex, ex.strang, cg, rtol, atol, reps)
+  _, iter_T, cpu_T = run_solver(ex, ex.tau, cg, rtol, atol, reps)
 
-  for n1, n2 in zip(x_mesh_sizes, y_mesh_sizes):
-    # Set or update the linear operators for current mesh size
-    ex.set_example(n1, n2)
+  results = {
+    "Preconditioner": ["Strang", "Tau"],
+    "Iterations per step": [iter_S, iter_T],
+    "CPU time per step (s)": [cpu_S, cpu_T],
+  }
 
-    # CG METHOD
-    u_appr, iter_S, cpu_S = run_solver(ex, ex.strang, cg, rtol, atol, reps)
-    _, iter_T, cpu_T = run_solver(ex, ex.tau, cg, rtol, atol, reps)
+  # GMRES METHOD (only for Examples 2 and 3 where penalization is applied)
+  if ex.is_penalized:
+    _, iter_Ss, cpu_Ss = run_solver(ex, ex.strang_split, gmres, rtol, atol, reps, callback_type='pr_norm')
+    _, iter_Ts, cpu_Ts = run_solver(ex, ex.tau_split, gmres, rtol, atol, reps, callback_type='pr_norm')
 
-    iter_row = {"(n1, n2)": (n1, n2), "Strang": iter_S, "Tau": iter_T}
-    cpu_row = {"(n1, n2)": (n1, n2), "Strang": cpu_S, "Tau": cpu_T}
+    results["Preconditioner"].extend(["Strang Split", "Tau Split"])
+    results["Iterations per step"].extend([iter_Ss, iter_Ts])
+    results["CPU time per step (s)"].extend([cpu_Ss, cpu_Ts])
 
-    # GMRES METHOD (only for Examples 2 and 3 where penalization is applied)
-    if ex.is_penalized:
-      _, iter_Ss, cpu_Ss = run_solver(ex, ex.strang_split, gmres, rtol, atol, reps, callback_type='pr_norm')
-      _, iter_Ts, cpu_Ts = run_solver(ex, ex.tau_split, gmres, rtol, atol, reps, callback_type='pr_norm')
+  results_df = pd.DataFrame(results).set_index("Preconditioner")
+  print(f"\nIterations and CPU times for {ex.__class__.__name__} with n={n}:")
+  print(results_df.to_string())
 
-      iter_row.update({"Strang-split": iter_Ss, "Tau-split": iter_Ts})
-      cpu_row.update({"Strang-split": cpu_Ss, "Tau-split": cpu_Ts})
-
-    iterations_records.append(iter_row)
-    cpu_records.append(cpu_row)
-
-    # RELATIVE ERROR (only Examples 1 and 2 where the exact solution is known)
-    if ex.u_exact is not None:
-      rel_error = norm(ex.u_exact - u_appr) / norm(ex.u_exact)
-      error_records.append({"(n1, n2)": (n1, n2), "Error": rel_error})
-
-  # DISPLAY RESULTS
-  df_iter = pd.DataFrame(iterations_records).set_index("(n1, n2)")
-  df_cpu = pd.DataFrame(cpu_records).set_index("(n1, n2)")
-
-  print("\n=== Iteration counts: ===")
-  print(df_iter.to_string())
-
-  print("\n=== CPU execution times (s) ===")
-  print(df_cpu.to_string())
-
+  # RELATIVE ERROR (only Examples 1 and 2 where the exact solution is known)
   if ex.u_exact is not None:
-    df_err = pd.DataFrame(error_records).set_index("(n1, n2)")
-    print("\n=== Relative 2-norm errors ===")
-    print(df_err.to_string())
+    rel_error = norm(ex.u_exact - u_appr) / norm(ex.u_exact)
+    print(f"\nRelative 2-norm error: {rel_error:.2e}")
 
-  plot_solution(ex, u_appr)
+  if plot:
+    plot_solution(ex, u_appr)
+
+
+def main():
+  parser = argparse.ArgumentParser(
+    description="Solve one example with the Strang and Tau preconditioners."
+  )
+  parser.add_argument(
+    "--example", type=int, choices=[1, 2, 3], default=1,
+    help="Example to solve (default: 1).",
+  )
+  parser.add_argument(
+    "--n", type=int, default=64,
+    help="Spatial mesh size along each axis (default: 64).",
+  )
+  parser.add_argument(
+    "--no-plot", action="store_true",
+    help="Do not plot the 3D solution.",
+  )
+  args = parser.parse_args()
+
+  example_class = EXAMPLES[args.example]
+  if args.example == 1:
+    ex = example_class([args.n], [args.n], M=M, T=T, l=L)
+  else:
+    ex = example_class([args.n], [args.n], M=M, T=T, l=L, eta=ETA)
+
+  run_demo(
+    ex=ex,
+    n=args.n,
+    rtol=RTOL,
+    atol=ATOL,
+    reps=REPS,
+    plot=not args.no_plot,
+  )
 
 
 if __name__ == "__main__":
-  # CONFIGURE PARAMETERS
-  time_steps = 10          # M: Number of points in time grid
-  final_time = 1.0         # T: Final time instant
-  quadrature_points = 5    # l: Points in integration grid
-  eta = 1e-02              # Penalty parameter (for Examples 2 and 3)
-
-  # Solver tolerances
-  rtol = 1e-08
-  atol = 0.0
-  reps = 10
-
-  # Spatial mesh sizes (change as you wish)
-  nx = [2**x for x in range(4, 7)]  # n1 = 16, 32, 64 (or a single int, e.g. 50)
-  ny = nx
-
-  # SELECT EXAMPLE
-  ex = Example1(nx, ny, time_steps, final_time, quadrature_points)
-  # ex = Example2(nx, ny, time_steps, final_time, quadrature_points, eta=eta)
-  # ex = Example3(nx, ny, time_steps, final_time, quadrature_points, eta=eta)
-
-  # --- RUN BENCHMARK ---
-  benchmark_preconditioners(
-    ex=ex,
-    x_mesh_sizes=nx,
-    y_mesh_sizes=ny,
-    rtol=rtol,
-    atol=atol,
-    reps=reps,
-  )
+  main()
