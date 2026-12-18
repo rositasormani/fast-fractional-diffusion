@@ -16,8 +16,7 @@ import pandas as pd
 from scipy.linalg import norm
 from scipy.sparse.linalg import cg, gmres
 
-from fast_fractional_diffusion.examples import BaseExample, Example1, Example2, Example3
-from fast_fractional_diffusion.solvers import run_solver
+from fast_fractional_diffusion import BaseExample, Example1, Example2, Example3, run_solver
 from fast_fractional_diffusion.plotting import plot_solution
 
 

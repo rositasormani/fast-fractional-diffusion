@@ -9,8 +9,7 @@ solvers and preconditioners.
 import pytest
 from scipy.sparse.linalg import cg, gmres
 
-from fast_fractional_diffusion.examples import Example1, Example2, Example3
-from fast_fractional_diffusion.solvers import run_solver
+from fast_fractional_diffusion import Example1, Example2, Example3, run_solver
 
 
 @pytest.mark.parametrize(
