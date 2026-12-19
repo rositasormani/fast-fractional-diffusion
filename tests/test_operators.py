@@ -46,86 +46,61 @@ def dense_preconditioner(ex, approximation):
 APPROXIMATIONS = {"strang": strang_matrix, "tau": tau_matrix}
 
 
-@pytest.mark.parametrize(
-    "example_class, kwargs",
-    [
-        (Example1, {}),
-        (Example2, {"eta": 1e-2}),
-        (Example3, {"eta": 1e-2})
-    ]
-)
-def test_fft_matvec_matches_dense_matrix(example_class, kwargs):
+@pytest.fixture(params=[Example1, Example2, Example3])
+def ex(request):
     """
-    The grid is rectangular (nx != ny) on purpose: on a square grid a swapped order of the
-    Kronecker products, or of the x and y directions, would go unnoticed.
+    Each example on a small grid. The grid is rectangular (nx != ny) on purpose: on a square grid a
+    swapped order of the Kronecker products, or of the x and y directions, would go unnoticed.
     """
-    nx = 12
-    ny = 9
-    ex = example_class(n_steps=10, T=1.0, n_quad=5, **kwargs)
-    ex.set_grid(nx, ny)
+    kwargs = {} if request.param is Example1 else {"eta": 1e-2}
+    ex = request.param(n_steps=10, T=1.0, n_quad=5, **kwargs)
+    ex.set_grid(12, 9)
+    return ex
 
-    rng = np.random.default_rng(0)
-    x = rng.standard_normal(ex.N)
-    Ax_dense = dense_coefficient_matrix(ex) @ x
-    Ax_fft = ex.coeff_mat @ x
 
-    np.testing.assert_allclose(Ax_fft, Ax_dense, rtol=1e-12)
+@pytest.fixture
+def x(ex):
+    """Random vector with one entry per unknown."""
+    return np.random.default_rng(0).standard_normal(ex.N)
+
+
+def test_coefficient_matrix(ex, x):
+    y_dense = dense_coefficient_matrix(ex) @ x
+    np.testing.assert_allclose(ex.coeff_mat @ x, y_dense, rtol=1e-12)
+
+
+def test_rhs_matrix(ex, x):
+    """The coefficient matrix M and the right-hand side matrix R satisfy M + R = 2I."""
+    y_dense = 2 * x - dense_coefficient_matrix(ex) @ x
+    np.testing.assert_allclose(ex._rhs_mat @ x, y_dense, rtol=1e-12)
 
 
 @pytest.mark.parametrize("name", ["strang", "tau"])
-@pytest.mark.parametrize(
-    "example_class, kwargs",
-    [
-        (Example1, {}),
-        (Example2, {"eta": 1e-2}),
-        (Example3, {"eta": 1e-2})
-    ]
-)
-def test_preconditioner_matches_dense_matrix(example_class, kwargs, name):
+def test_preconditioner(ex, x, name):
     """
     A wrong preconditioner still gives the right solution, only with different iterations, so
     the tests on the solutions cannot detect it. The tolerance is looser than for the
     matrix-vector product because solving a system amplifies round-off.
     """
-    nx = 12
-    ny = 9
-    ex = example_class(n_steps=10, T=1.0, n_quad=5, **kwargs)
-    ex.set_grid(nx, ny)
-
-    rng = np.random.default_rng(0)
-    x = rng.standard_normal(ex.N)
-
     P = dense_preconditioner(ex, APPROXIMATIONS[name])
     y_fast = getattr(ex, name) @ x
     y_dense = np.linalg.solve(P, x)
-
     np.testing.assert_allclose(y_fast, y_dense, rtol=1e-10)
 
 
 @pytest.mark.parametrize("name", ["strang", "tau"])
-@pytest.mark.parametrize(
-    "example_class, kwargs",
-    [
-        (Example2, {"eta": 1e-2}),
-        (Example3, {"eta": 1e-2})
-    ]
-)
-def test_split_preconditioner_matches_dense_matrix(example_class, kwargs, name):
+@pytest.mark.parametrize("ex", [Example2, Example3], indirect=True)
+def test_split_preconditioner(ex, x, name):
     """
-    The split preconditioners take the solution with P inside the domain and the one with
-    P + c*I outside, where c is the penalization constant.
+    The split preconditioners solve with P and with P + penalty * I, and take the first solution
+    inside the domain and the second one outside.
     """
-    nx = 12
-    ny = 9
-    ex = example_class(n_steps=10, T=1.0, n_quad=5, **kwargs)
-    ex.set_grid(nx, ny)
-
-    rng = np.random.default_rng(0)
-    x = rng.standard_normal(ex.N)
-
     P = dense_preconditioner(ex, APPROXIMATIONS[name])
+    P_outside = P + ex.penalization.penalty * np.eye(ex.N)
+
     y_inside = np.linalg.solve(P, x)
-    y_outside = np.linalg.solve(P + ex.penalization.penalty * np.eye(ex.N), x)
+    y_outside = np.linalg.solve(P_outside, x)
+
     y_dense = np.where(ex.penalization.outside_flat, y_outside, y_inside)
     y_fast = getattr(ex, name + "_split") @ x
 
