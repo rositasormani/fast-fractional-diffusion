@@ -32,9 +32,16 @@ def dense_coefficient_matrix(ex: BaseExample) -> np.ndarray:
     """
     Bx = toeplitz(ex.bx)
     By = toeplitz(ex.by)
-    A = np.eye(ex.N) - np.kron(np.eye(ex.n2), Bx) - np.kron(By, np.eye(ex.n1))
+
+    # Subtract the blocks in place: np.kron would allocate a full N x N matrix per term
+    A = np.eye(ex.N)
+    for j in range(ex.n2):
+        block = slice(j * ex.n1, (j + 1) * ex.n1)
+        A[block, block] -= Bx
+    for i in range(ex.n1):
+        A[i::ex.n1, i::ex.n1] -= By
     if ex.is_penalized:
-        A += np.diag(ex.pen.diag)
+        A[np.diag_indices(ex.N)] += ex.pen.diag
     return A
 
 
@@ -52,10 +59,11 @@ def run_dense_solver(ex: BaseExample, reps: int = 10) -> Tuple[np.ndarray, float
         (matrix assembly and factorization) and average CPU time per time step (s).
     """
     start = perf_counter()
+
     A_dense = dense_coefficient_matrix(ex)
-    factor, lower = cho_factor(A_dense)
-    # LAPACK works on column-major arrays: convert once here, not at every solve
-    A_factor = (np.asfortranarray(factor), lower)
+    factor, lower = cho_factor(A_dense, overwrite_a=True)
+    # LAPACK works on column-major arrays: transposing gives one without copying
+    A_factor = (factor.T, not lower)
     setup_time = perf_counter() - start
 
     # Initialize the solution
