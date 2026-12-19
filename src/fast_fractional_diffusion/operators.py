@@ -1,4 +1,4 @@
-"""Linear operators and preconditioners for the discretized problem."""
+"""Matrix-free operators and preconditioners of the discretized problem, based on FFTs and DSTs."""
 
 from dataclasses import dataclass
 from typing import Callable, Optional
@@ -16,7 +16,7 @@ class Penalization:
     Attributes:
         eta (float): Penalization parameter.
         dt (float): Time step size.
-        outside (np.ndarray): Boolean mask of shape (n1, n2), True outside the physical domain.
+        outside (np.ndarray): Boolean mask of shape (nx, ny), True outside the physical domain.
         outside_flat (np.ndarray): The mask outside as a 1D array of length N (column-major).
         penalty (float): Value dt / (2 * eta) added to the diagonal at the points outside.
         diag (np.ndarray): Diagonal of the penalization matrix D, 1D array of length N.
@@ -65,7 +65,7 @@ class Operators:
     The matrices are never built: every operator computes its product with a vector. Grid
     functions are vectorized in column-major order, and the notation in the docstrings is:
         Bx, By: symmetric Toeplitz matrices with first columns bx, by
-        Ax = I_n2 ⊗ Bx, Ay = By ⊗ I_n1: discretized distributed-order fractional derivatives
+        Ax = I_ny ⊗ Bx, Ay = By ⊗ I_nx: discretized distributed-order fractional derivatives
             along x and y, multiplied by dt / 2
         D: diagonal penalization matrix (penalized systems only, otherwise zero)
         M = I - Ax - Ay + D: coefficient matrix
@@ -84,15 +84,15 @@ class Operators:
         Creates the operators and computes the FFTs and eigenvalues they use at every product.
 
         Args:
-            bx (np.ndarray): First column of the Toeplitz matrix Bx, 1D array of length n1.
-            by (np.ndarray): First column of the Toeplitz matrix By, 1D array of length n2.
+            bx (np.ndarray): First column of the Toeplitz matrix Bx, 1D array of length nx.
+            by (np.ndarray): First column of the Toeplitz matrix By, 1D array of length ny.
             penalization (Penalization, optional): Penalization outside the physical domain
                 (default: None, no penalization).
         """
         self.bx = bx
         self.by = by
-        self.n1 = len(bx)
-        self.n2 = len(by)
+        self.nx = len(bx)
+        self.ny = len(by)
         self.penalization = penalization
 
         self._setup_matvec()
@@ -115,12 +115,12 @@ class Operators:
 
     def _linear_operator(self, matvec: Callable) -> LinearOperator:
         """Wraps a matrix-vector product as a SciPy operator of the size of the linear system."""
-        N = self.n1 * self.n2
+        N = self.nx * self.ny
         return LinearOperator(shape=(N, N), matvec=matvec, dtype=float)
 
     def _setup_matvec(self) -> None:
         """
-        Computes the eigenvalues of Cx and Cy, the circulant matrices of size 2*n1 and 2*n2 that
+        Computes the eigenvalues of Cx and Cy, the circulant matrices of size 2*nx and 2*ny that
         embed Bx and By. Only the first half is stored (rfft): the other half is its mirror image.
         """
         cx = np.concatenate((self.bx, [0.0], self.bx[-1:0:-1]))
@@ -131,13 +131,13 @@ class Operators:
     def _setup_strang(self) -> None:
         """
         Computes the inverse eigenvalues of the Strang preconditioner
-        S = I - I_n2 ⊗ Sx - Sy ⊗ I_n1, where Sx and Sy are the Strang approximations of Bx
+        S = I - I_ny ⊗ Sx - Sy ⊗ I_nx, where Sx and Sy are the Strang approximations of Bx
         and By. For penalized systems, also those of S + penalty * I, which the split variant
         uses outside the domain.
         """
         eigs_Sx = _strang_eigenvalues(self.bx)
         # rfft2 halves the second axis: keep only the matching eigenvalues
-        eigs_Sy = _strang_eigenvalues(self.by)[:self.n2 // 2 + 1]
+        eigs_Sy = _strang_eigenvalues(self.by)[:self.ny // 2 + 1]
         eigs_S = 1.0 - eigs_Sx[:, np.newaxis] - eigs_Sy[np.newaxis, :]
         self._inv_eigs_S = 1.0 / eigs_S
         if self.penalization is not None:
@@ -146,7 +146,7 @@ class Operators:
     def _setup_tau(self) -> None:
         """
         Computes the inverse eigenvalues of the Tau preconditioner
-        T = I - I_n2 ⊗ Tx - Ty ⊗ I_n1, where Tx and Ty are the Tau approximations of Bx
+        T = I - I_ny ⊗ Tx - Ty ⊗ I_nx, where Tx and Ty are the Tau approximations of Bx
         and By. For penalized systems, also those of T + penalty * I, which the split variant
         uses outside the domain.
         """
@@ -163,15 +163,15 @@ class Operators:
         Ax and Ay are applied with FFTs (circulant embedding of Bx and By), in O(N log N)
         operations.
         """
-        X = x.reshape(self.n1, self.n2, order='F')
+        X = x.reshape(self.nx, self.ny, order='F')
 
-        # Ax @ x: pad with zeros to length 2*n1 (done by rfft), apply Cx, keep the first n1 rows
-        Yx = irfft(self._eigs_Cx[:, np.newaxis] * rfft(X, 2 * self.n1, axis=0), 2 * self.n1, axis=0)
-        Yx = Yx[:self.n1, :]
+        # Ax @ x: pad with zeros to length 2*nx (done by rfft), apply Cx, keep the first nx rows
+        Yx = irfft(self._eigs_Cx[:, np.newaxis] * rfft(X, 2 * self.nx, axis=0), 2 * self.nx, axis=0)
+        Yx = Yx[:self.nx, :]
 
         # Ay @ x: the same along the second axis
-        Yy = irfft(self._eigs_Cy[np.newaxis, :] * rfft(X, 2 * self.n2, axis=1), 2 * self.n2, axis=1)
-        Yy = Yy[:, :self.n2]
+        Yy = irfft(self._eigs_Cy[np.newaxis, :] * rfft(X, 2 * self.ny, axis=1), 2 * self.ny, axis=1)
+        Yy = Yy[:, :self.ny]
 
         y = (Yx + Yy).ravel(order='F')
         if self.penalization is not None:
@@ -191,7 +191,7 @@ class Operators:
         Computes S^-1 @ x. S is block circulant with circulant blocks, so it is diagonalized by the
         2D FFT: transform, multiply by the inverse eigenvalues, transform back.
         """
-        X = x.reshape(self.n1, self.n2, order='F')
+        X = x.reshape(self.nx, self.ny, order='F')
         Y = irfft2(self._inv_eigs_S * rfft2(X), s=X.shape)
         return Y.ravel(order='F')
 
@@ -200,7 +200,7 @@ class Operators:
         Applies the split Strang preconditioner to x: the result is S^-1 @ x at the points inside
         the domain and (S + penalty * I)^-1 @ x at the points outside.
         """
-        X = x.reshape(self.n1, self.n2, order='F')
+        X = x.reshape(self.nx, self.ny, order='F')
         X_hat = rfft2(X)
         Y_inside = irfft2(self._inv_eigs_S * X_hat, s=X.shape)
         Y_outside = irfft2(self._inv_eigs_S_outside * X_hat, s=X.shape)
@@ -212,7 +212,7 @@ class Operators:
         Computes T^-1 @ x. T is diagonalized by the 2D discrete sine transform (DST-I): transform,
         multiply by the inverse eigenvalues, transform back.
         """
-        X = x.reshape(self.n1, self.n2, order='F')
+        X = x.reshape(self.nx, self.ny, order='F')
         Y = idstn(self._inv_eigs_T * dstn(X, type=1), type=1)
         return Y.ravel(order='F')
 
@@ -221,7 +221,7 @@ class Operators:
         Applies the split Tau preconditioner to x: the result is T^-1 @ x at the points inside
         the domain and (T + penalty * I)^-1 @ x at the points outside.
         """
-        X = x.reshape(self.n1, self.n2, order='F')
+        X = x.reshape(self.nx, self.ny, order='F')
         X_hat = dstn(X, type=1)
         Y_inside = idstn(self._inv_eigs_T * X_hat, type=1)
         Y_outside = idstn(self._inv_eigs_T_outside * X_hat, type=1)

@@ -1,5 +1,9 @@
 """
-Numerical examples and problem setup module.
+Test problems: distributed-order fractional diffusion equations in 2D.
+
+BaseExample holds the discretization shared by all problems; Example1, Example2 and Example3 are
+the numerical examples of the reference paper (Mazza, Serra-Capizzano, Sormani, Numerical Linear
+Algebra with Applications, 2024, DOI 10.1002/nla.2536).
 """
 
 from abc import ABC, abstractmethod
@@ -11,117 +15,108 @@ from .operators import Operators, Penalization
 
 
 class BaseExample(ABC):
-    """Abstract base class representing a numerical example setup."""
+    """
+    Base class of the test problems: time steps, spatial grid and Toeplitz generators.
 
-    # Domain defaults (overridden by subclasses if needed)
+    An example is created with its time and quadrature parameters, then set_grid(nx, ny) builds
+    everything that depends on the spatial grid, and can be called again to change the grid size.
+    Subclasses extend set_grid with their operators and initial solution, and define the source
+    term _f.
+
+    Attributes:
+        domx, domy (tuple): Intervals of the rectangular domain along x and y.
+        is_penalized (bool): Whether the physical domain is smaller than the rectangle.
+        half_times (np.ndarray): Midpoints of the time steps, where the source term is evaluated.
+        X, Y (np.ndarray): Coordinates of the interior grid points, shape (nx, ny).
+        bx, by (np.ndarray): First columns of the Toeplitz matrices Bx and By.
+        u0 (np.ndarray): Initial solution.
+        u1 (np.ndarray or None): Explicit approximation of the first time step (Example 3 only).
+        u_exact (np.ndarray or None): Exact solution at the final time, if known.
+    """
+
     domx: Tuple[float, float] = (0.0, 1.0)
     domy: Tuple[float, float] = (0.0, 1.0)
+    is_penalized: bool = False
 
-    def __init__(
-        self,
-        M: int,
-        T: float,
-        l: int
-    ):
+    def __init__(self, n_steps: int, T: float, n_quad: int):
         """
-        Initializes shared time-dependent and fractional coefficients.
+        Sets the time steps and the quadrature rule, which do not depend on the spatial grid.
 
         Args:
-            M (int): Number of time grid points.
+            n_steps (int): Number of time steps.
             T (float): Final time instant.
-            l (int): Number of integral discretization grid points.
+            n_quad (int): Number of quadrature points for the distributed-order integral.
         """
-        # Time mesh configuration
-        self.M = M
+        self.n_steps = n_steps
         self.T = T
-        self.dt = self.T / self.M
-        self.times = self.dt * np.arange(M)
-        self.half_times = self.times + self.dt / 2.0
+        self.dt = self.T / self.n_steps
+        self.half_times = self.dt * (np.arange(self.n_steps) + 0.5)
 
-        # Quadrature mesh configuration
-        self.l = l
-        self.dalpha = 1.0 / self.l
-        self.alpha = 1.0 + self.dalpha * (np.arange(self.l) + 0.5)
+        # Midpoint rule for the integral over the fractional orders alpha in (1, 2)
+        self.n_quad = n_quad
+        dalpha = 1.0 / self.n_quad
+        self.alpha = 1.0 + dalpha * (np.arange(self.n_quad) + 0.5)
+        # The kernel rho(alpha) = -2 * gamma(5 - alpha) * cos(pi * alpha / 2) times the constant
+        # -1 / (2 * cos(pi * alpha / 2)) of the Riesz derivative simplifies to gamma(5 - alpha);
+        # dt / 2 comes from the time discretization
+        self._quad_weights = 0.5 * self.dt * dalpha * gamma(5.0 - self.alpha)
 
-        # Spatial grid attributes (initialized via set_example)
-        self.n1: int = 0
-        self.n2: int = 0
-        self.N: int = 0
-        self.X: np.ndarray = np.empty((0, 0))
-        self.Y: np.ndarray = np.empty((0, 0))
-        self.bx: np.ndarray = np.empty(0)
-        self.by: np.ndarray = np.empty(0)
-
-        # Problem status flags and arrays  
-        self._rhs_mat = None  
-        self.is_penalized: bool = False
-        self.u0: np.ndarray = np.empty(0)
+        # Set by the examples that have them, otherwise None
         self.u1: Optional[np.ndarray] = None
         self.u_exact: Optional[np.ndarray] = None
 
-        self._base_factor = 0.5 * self.dt * self.dalpha * gamma(5.0 - self.alpha)
-
     def _compute_omega(self, n_max: int) -> np.ndarray:
         """
-        Computes the omega coefficients, from which set_example builds the generators of the
-        Toeplitz matrices Bx and By, for all quadrature nodes alpha.
+        Computes the coefficients omega_k of the weighted and shifted Grunwald-Letnikov scheme
+        (eq. 3 of the paper) for all quadrature nodes alpha.
 
-        They are recomputed for each grid size instead of once for the largest size: the cost
-        is O(l * n_max), negligible compared to the solve.
+        Returns an array of shape (n_quad, n_max + 1), with one row per node. n_max is the largest
+        number of grid points along an axis, so the same coefficients serve both Bx and By.
+        """
+        alpha = self.alpha[:, np.newaxis]   # column: one row per quadrature node
+        k = np.arange(1, n_max + 1)
+
+        # Grunwald-Letnikov coefficients: g_0 = 1, g_k = (1 - (alpha + 1) / k) * g_(k-1)
+        g = np.hstack((np.ones((self.n_quad, 1)), np.cumprod((k - alpha - 1.0) / k, axis=1)))
+
+        # Weighted and shifted: omega_k = gamma_1 * g_k + gamma_0 * g_(k-1) + gamma_m1 * g_(k-2)
+        gamma_1 = (alpha**2 + 3.0 * alpha + 2.0) / 12.0
+        gamma_0 = (4.0 - alpha**2) / 6.0
+        gamma_m1 = (alpha**2 - 3.0 * alpha + 2.0) / 12.0
+        omega = gamma_1 * g
+        omega[:, 1:] += gamma_0 * g[:, :-1]
+        omega[:, 2:] += gamma_m1 * g[:, :-2]
+        return omega
+
+    def _toeplitz_column(self, omega: np.ndarray, n: int, h: float) -> np.ndarray:
+        """
+        Computes the first column of the symmetric Toeplitz matrix Bx or By, for n grid points with
+        step h. Left and right derivatives use the same coefficients, shifted by one point: the
+        diagonal is 2*w_1, the next entry w_0 + w_2, and then w_3, w_4, ...
+        """
+        w = (self._quad_weights / h**self.alpha) @ omega   # sum over the quadrature nodes
+        return np.concatenate(([2.0 * w[1], w[0] + w[2]], w[3:n + 1]))
+
+    def set_grid(self, nx: int, ny: int) -> None:
+        """
+        Sets the spatial grid and the Toeplitz matrices Bx and By that depend on it. The examples
+        extend this method with their operators, initial solution and source term.
 
         Args:
-            n_max (int): Largest number of grid points along an axis, max(n1, n2).
-
-        Returns:
-            np.ndarray: Array of shape (l, n_max + 1); row j holds the coefficients for alpha[j].
+            nx (int): Number of interior grid points along x.
+            ny (int): Number of interior grid points along y.
         """
-        alpha2 = self.alpha**2
-        gamma_1 = (alpha2 + 3.0 * self.alpha + 2.0) / 12.0
-        gamma_0 = (4.0 - alpha2) / 6.0
-        gamma_m1 = (alpha2 - 3.0 * self.alpha + 2.0) / 12.0
+        self.nx = nx
+        self.ny = ny
+        self.N = nx * ny
 
-        k_indices = np.arange(1, n_max + 1)
-        g_coeffs = (k_indices - self.alpha[:, np.newaxis] - 1.0) / k_indices
-        g = np.hstack([np.ones((self.l, 1)), np.cumprod(g_coeffs, axis=1)])
+        x, hx = np.linspace(*self.domx, nx + 2, retstep=True)
+        y, hy = np.linspace(*self.domy, ny + 2, retstep=True)
+        self.X, self.Y = np.meshgrid(x[1:-1], y[1:-1], indexing="ij")
 
-        return (
-            gamma_1[:, np.newaxis] * g 
-            + gamma_0[:, np.newaxis] * np.pad(g[:, :-1], ((0, 0), (1, 0)))
-            + gamma_m1[:, np.newaxis] * np.pad(g[:, :-2], ((0, 0), (2, 0)))
-        )
-
-    def set_example(self, n1: int, n2: int) -> None:
-        """
-        Sets or updates spatial grids and matrix operators for dimensions (n1, n2).
-
-        Args:
-            n1 (int): Number of interior grid points along the x direction.
-            n2 (int): Number of interior grid points along the y direction.
-        """
-        # Set the spatial meshes
-        self.n1 = n1
-        self.n2 = n2
-        self.N = n1 * n2
-
-        h1 = (self.domx[1] - self.domx[0]) / (n1 + 1)
-        x = self.domx[0] + np.arange(1, n1 + 1) * h1
-
-        h2 = (self.domy[1] - self.domy[0]) / (n2 + 1)
-        y = self.domy[0] + np.arange(1, n2 + 1) * h2
-
-        self.X, self.Y = np.meshgrid(x, y, indexing="ij")
-
-        # Compute generators for the Toeplitz matrices Bx and By
-        n_max = max(n1, n2)
-        omega = self._compute_omega(n_max)
-
-        cx = self._base_factor / (h1**self.alpha)
-        vecx = np.sum(omega * cx[:, np.newaxis], axis=0)
-        self.bx = np.concatenate(([2.0 * vecx[1], vecx[0] + vecx[2]], vecx[3:n1 + 1]))
-
-        cy = self._base_factor / (h2**self.alpha)
-        vecy = np.sum(omega * cy[:, np.newaxis], axis=0)
-        self.by = np.concatenate(([2.0 * vecy[1], vecy[0] + vecy[2]], vecy[3:n2 + 1]))
+        omega = self._compute_omega(max(nx, ny))
+        self.bx = self._toeplitz_column(omega, nx, hx)
+        self.by = self._toeplitz_column(omega, ny, hy)
 
     def _compute_rhs(self, u_new: np.ndarray, u_curr: np.ndarray, t: float) -> np.ndarray:
         """Computes the right-hand side vector for the time-stepping iteration."""
@@ -161,10 +156,8 @@ class Example1(BaseExample):
     domx = (0.0, 1.0)
     domy = (0.0, 1.0)
 
-    def set_example(self, n1: int, n2: int) -> None:
-        super().set_example(n1=n1, n2=n2)
-
-        self.is_penalized = False
+    def set_grid(self, nx: int, ny: int) -> None:
+        super().set_grid(nx=nx, ny=ny)
 
         # Linear system setup
         ops = Operators(self.bx, self.by)
@@ -203,17 +196,17 @@ class PenalizedBaseExample(BaseExample, ABC):
     b: float = 0.25
     domx: Tuple[float, float] = (-a, a)
     domy: Tuple[float, float] = (-b, b)
+    is_penalized: bool = True
 
     def __init__(
         self,
-        M: int,
+        n_steps: int,
         T: float,
-        l: int,
+        n_quad: int,
         eta: float,
     ) -> None:
-        super().__init__(M, T, l)
+        super().__init__(n_steps, T, n_quad)
         self.eta = eta
-        self.is_penalized = True
 
     def _setup_penalization(self) -> Operators:
         """Sets up domain penalization mask, matrix operators and initial solution."""
@@ -237,8 +230,8 @@ class PenalizedBaseExample(BaseExample, ABC):
 class Example2(PenalizedBaseExample):
     """Concrete implementation for Example 2 of the reference paper."""
 
-    def set_example(self, n1: int, n2: int) -> None:
-        super().set_example(n1=n1, n2=n2)
+    def set_grid(self, nx: int, ny: int) -> None:
+        super().set_grid(nx=nx, ny=ny)
         self._setup_penalization()
 
         self.u_exact = np.exp(-self.T) * self.u0
@@ -284,8 +277,8 @@ class Example2(PenalizedBaseExample):
 class Example3(PenalizedBaseExample):
     """Concrete implementation for Example 3 of the reference paper."""
 
-    def set_example(self, n1: int, n2: int) -> None:
-        super().set_example(n1=n1, n2=n2)
+    def set_grid(self, nx: int, ny: int) -> None:
+        super().set_grid(nx=nx, ny=ny)
         ops = self._setup_penalization()
 
         # Explicit midpoint method to obtain the solution at the first time step 

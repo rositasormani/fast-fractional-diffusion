@@ -26,9 +26,9 @@ from fast_fractional_diffusion.plotting import plot_solution
 
 
 # Fixed parameters (not exposed on the command line)
-M = 10        # Number of time steps
+N_STEPS = 10  # Number of time steps
 T = 1.0       # Final time
-L = 5         # Quadrature points for the distributed order
+N_QUAD = 5    # Quadrature points for the distributed order
 ETA = 1e-2    # Penalty parameter (Examples 2 and 3)
 RTOL = 1e-8
 ATOL = 0.0
@@ -53,14 +53,14 @@ def run_demo(
 
     Args:
         ex (BaseExample): Example to solve.
-        n (int): Number of grid points along each axis (n1 = n2 = n).
+        n (int): Number of grid points along each axis (nx = ny = n).
         rtol (float, optional): Relative tolerance for the iterative solvers (default: 1e-08).
         atol (float, optional): Absolute tolerance for the iterative solvers (default: 0.0).
         reps (int, optional): Repetitions of each solve, to get reliable CPU times (default: 10).
         plot (bool, optional): Whether to plot the computed solution (default: True).
     """
     # Set the linear operators
-    ex.set_example(n, n)
+    ex.set_grid(n, n)
 
     # CG METHOD
     u_appr, iter_S, cpu_S = run_solver(ex, ex.strang, cg, rtol, atol, reps)
@@ -114,9 +114,9 @@ def main():
 
     example_class = EXAMPLES[args.example]
     if args.example == 1:
-        ex = example_class(M=M, T=T, l=L)
+        ex = example_class(n_steps=N_STEPS, T=T, n_quad=N_QUAD)
     else:
-        ex = example_class(M=M, T=T, l=L, eta=ETA)
+        ex = example_class(n_steps=N_STEPS, T=T, n_quad=N_QUAD, eta=ETA)
 
     run_demo(
         ex=ex,

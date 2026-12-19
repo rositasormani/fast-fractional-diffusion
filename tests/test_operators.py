@@ -35,12 +35,12 @@ def tau_matrix(b):
 
 def dense_preconditioner(ex, approximation):
     """
-    Builds the preconditioner P = I - (I_n2 ⊗ Px) - (Py ⊗ I_n1) explicitly, where Px, Py
+    Builds the preconditioner P = I - (I_ny ⊗ Px) - (Py ⊗ I_nx) explicitly, where Px, Py
     are the approximations (strang_matrix or tau_matrix) of the Toeplitz matrices Bx, By.
     """
     Px = approximation(ex.bx)
     Py = approximation(ex.by)
-    return np.eye(ex.N) - np.kron(np.eye(ex.n2), Px) - np.kron(Py, np.eye(ex.n1))
+    return np.eye(ex.N) - np.kron(np.eye(ex.ny), Px) - np.kron(Py, np.eye(ex.nx))
 
 
 APPROXIMATIONS = {"strang": strang_matrix, "tau": tau_matrix}
@@ -56,13 +56,13 @@ APPROXIMATIONS = {"strang": strang_matrix, "tau": tau_matrix}
 )
 def test_fft_matvec_matches_dense_matrix(example_class, kwargs):
     """
-    The grid is rectangular (n1 != n2) on purpose: on a square grid a swapped order of the
+    The grid is rectangular (nx != ny) on purpose: on a square grid a swapped order of the
     Kronecker products, or of the x and y directions, would go unnoticed.
     """
-    n1 = 12
-    n2 = 9
-    ex = example_class(M=10, T=1.0, l=5, **kwargs)
-    ex.set_example(n1, n2)
+    nx = 12
+    ny = 9
+    ex = example_class(n_steps=10, T=1.0, n_quad=5, **kwargs)
+    ex.set_grid(nx, ny)
 
     rng = np.random.default_rng(0)
     x = rng.standard_normal(ex.N)
@@ -87,10 +87,10 @@ def test_preconditioner_matches_dense_matrix(example_class, kwargs, name):
     the tests on the solutions cannot detect it. The tolerance is looser than for the
     matrix-vector product because solving a system amplifies round-off.
     """
-    n1 = 12
-    n2 = 9
-    ex = example_class(M=10, T=1.0, l=5, **kwargs)
-    ex.set_example(n1, n2)
+    nx = 12
+    ny = 9
+    ex = example_class(n_steps=10, T=1.0, n_quad=5, **kwargs)
+    ex.set_grid(nx, ny)
 
     rng = np.random.default_rng(0)
     x = rng.standard_normal(ex.N)
@@ -115,10 +115,10 @@ def test_split_preconditioner_matches_dense_matrix(example_class, kwargs, name):
     The split preconditioners take the solution with P inside the domain and the one with
     P + c*I outside, where c is the penalization constant.
     """
-    n1 = 12
-    n2 = 9
-    ex = example_class(M=10, T=1.0, l=5, **kwargs)
-    ex.set_example(n1, n2)
+    nx = 12
+    ny = 9
+    ex = example_class(n_steps=10, T=1.0, n_quad=5, **kwargs)
+    ex.set_grid(nx, ny)
 
     rng = np.random.default_rng(0)
     x = rng.standard_normal(ex.N)

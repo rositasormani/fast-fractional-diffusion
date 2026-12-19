@@ -24,8 +24,8 @@ def test_example1_relative_error_is_small():
     decrease for n > 32.
     """
     n = 32
-    ex = Example1(M=10, T=1.0, l=5)
-    ex.set_example(n, n)
+    ex = Example1(n_steps=10, T=1.0, n_quad=5)
+    ex.set_grid(n, n)
 
     u_appr, _, _ = run_solver(ex, ex.tau, cg, rtol=1e-8, atol=0.0, reps=1)
 
@@ -40,8 +40,8 @@ def test_example2_relative_error_is_small():
     for n > 32.
     """
     n = 32
-    ex = Example2(M=10, T=1.0, l=5, eta=1e-2)
-    ex.set_example(n, n)
+    ex = Example2(n_steps=10, T=1.0, n_quad=5, eta=1e-2)
+    ex.set_grid(n, n)
 
     u_appr, _, _ = run_solver(ex, ex.tau, cg, rtol=1e-8, atol=0.0, reps=1)
 
@@ -57,8 +57,8 @@ def test_example3_solution():
     solution depends on the solver tolerance (1e-8).
     """
     n = 32
-    ex = Example3(M=10, T=1.0, l=5, eta=1e-2)
-    ex.set_example(n, n)
+    ex = Example3(n_steps=10, T=1.0, n_quad=5, eta=1e-2)
+    ex.set_grid(n, n)
 
     u_appr, _, _ = run_solver(ex, ex.tau, cg, rtol=1e-8, atol=0.0, reps=1)
     max_u_appr = np.abs(u_appr).max()
@@ -83,8 +83,8 @@ def test_dense_solution_matches_iterative(example_class, kwargs):
     initial step u1 (example 3) in the dense solver.
     """
     n = 32
-    ex = example_class(M=10, T=1.0, l=5, **kwargs)
-    ex.set_example(n, n)
+    ex = example_class(n_steps=10, T=1.0, n_quad=5, **kwargs)
+    ex.set_grid(n, n)
 
     rtol = 1e-8
     u_appr, _, _ = run_solver(ex, ex.tau, cg, rtol, atol=0.0, reps=1)

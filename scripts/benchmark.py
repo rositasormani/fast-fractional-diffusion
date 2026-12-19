@@ -23,9 +23,9 @@ from fast_fractional_diffusion import BaseExample, Example1, Example2, Example3,
 
 
 # Fixed parameters, as in the paper
-M = 10        # Number of time steps
+N_STEPS = 10  # Number of time steps
 T = 1.0       # Final time
-L = 5         # Quadrature points for the distributed order
+N_QUAD = 5    # Quadrature points for the distributed order
 ETA = 1e-2    # Penalty parameter (Examples 2 and 3)
 RTOL = 1e-8
 ATOL = 0.0
@@ -56,7 +56,7 @@ def make_row(
 ) -> dict:
     """
     Builds the row of results for one method: iterations and times as measured, total
-    time = setup + M * time per step, and the relative 2-norm error of the solution u
+    time = setup + n_steps * time per step, and the relative 2-norm error of the solution u
     (NaN when the example has no exact solution, and iterations NaN for the dense solver).
     """
     if ex.u_exact is not None:
@@ -72,7 +72,7 @@ def make_row(
         "iterations": iters,
         "setup_time": setup_time,
         "step_time": step_time,
-        "total_time": setup_time + ex.M * step_time,
+        "total_time": setup_time + ex.n_steps * step_time,
         "rel_error": rel_error,
         "reps": reps
     }
@@ -83,15 +83,15 @@ def benchmark_example(ex: BaseExample, n: int) -> list[dict]:
     Solves the example on an n x n grid with every method and returns one row of results
     per method.
 
-    Setup time: grid and operators (set_example) for all methods, plus matrix assembly
-    and factorization for the dense solver. Total time = setup + M * time per step.
+    Setup time: grid and operators (set_grid) for all methods, plus matrix assembly
+    and factorization for the dense solver. Total time = setup + n_steps * time per step.
     Unpreconditioned CG and the dense solver are skipped beyond UNPRECONDITIONED_MAX_N
     and DENSE_MAX_N.
     """
     reps = reps_for(n)
 
     start = perf_counter()
-    ex.set_example(n, n)
+    ex.set_grid(n, n)
     grid_setup_time = perf_counter() - start
 
     methods = [
@@ -141,14 +141,14 @@ def main():
 
     # Warm-up run, not saved: the first calls pay one-off costs (library loading, memory
     # allocation). Example 2 uses all three solver types (CG, GMRES and Cholesky).
-    benchmark_example(Example2(M=M, T=T, l=L, eta=ETA), 16)
+    benchmark_example(Example2(n_steps=N_STEPS, T=T, n_quad=N_QUAD, eta=ETA), 16)
 
     for example in args.examples:
         example_class = EXAMPLES[example]
         if example == 1:
-            ex = example_class(M=M, T=T, l=L)
+            ex = example_class(n_steps=N_STEPS, T=T, n_quad=N_QUAD)
         else:
-            ex = example_class(M=M, T=T, l=L, eta=ETA)
+            ex = example_class(n_steps=N_STEPS, T=T, n_quad=N_QUAD, eta=ETA)
 
         for n in args.sizes:
             start = perf_counter()
