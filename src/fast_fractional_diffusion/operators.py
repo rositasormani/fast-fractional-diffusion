@@ -5,7 +5,7 @@ from typing import Optional
 
 import numpy as np
 import numpy.typing as npt
-from scipy.fft import fft, ifft, fft2, ifft2, dst, dstn, idstn
+from scipy.fft import fft, rfft, irfft, rfft2, irfft2, dst, dstn, idstn
 from scipy.sparse.linalg import LinearOperator
 
 
@@ -82,14 +82,14 @@ class Operators:
             self.tau_split = None
 
         # CIRCULANT EMBEDDING SETUP (for efficient Toeplitz matrix-vector product)
-        self._eigsCx = fft(np.concatenate([self.bx, self.bx[-1:0:-1]]))
-        self._eigsCy = fft(np.concatenate([self.by, self.by[-1:0:-1]]))
+        self._eigsCx = rfft(np.concatenate([self.bx, [0.0], self.bx[-1:0:-1]]))
+        self._eigsCy = rfft(np.concatenate([self.by, [0.0], self.by[-1:0:-1]]))
 
         # STRANG PRECONDITIONERS SETUP
         m1 = self.n1 // 2
         m2 = self.n2 // 2
-        eigsSx = fft(np.concatenate((self.bx[0:m1+1], self.bx[self.n1-m1-1:0:-1])))
-        eigsSy = fft(np.concatenate((self.by[0:m2+1], self.by[self.n2-m2-1:0:-1])))
+        eigsSx = fft(np.concatenate((self.bx[0:m1+1], self.bx[self.n1-m1-1:0:-1]))).real
+        eigsSy = rfft(np.concatenate((self.by[0:m2+1], self.by[self.n2-m2-1:0:-1]))).real
 
         _lambda_S = 1.0 - eigsSx[:, np.newaxis] - eigsSy[np.newaxis, :]
         self._lambda_S_inv = 1.0 / _lambda_S
@@ -136,21 +136,19 @@ class Operators:
         X = x_arr.reshape(self.n1, self.n2, order='F')
 
         # Ax @ x
-        Y1 = np.pad(X, ((0, self.n1 - 1), (0, 0)))
-        Z1 = ifft(self._eigsCx[:, np.newaxis] * fft(Y1, axis=0), axis=0)
-        term1 = Z1[:self.n1, :]
+        Y1 = irfft(self._eigsCx[:, np.newaxis] * rfft(X, 2 * self.n1, axis=0), 2 * self.n1, axis=0)
+        term1 = Y1[:self.n1, :]
 
         # Ay @ x
-        Y2 = np.pad(X, ((0, 0), (0, self.n2 - 1)))
-        Z2 = ifft(self._eigsCy[np.newaxis, :] * fft(Y2, axis=1), axis=1)
-        term2 = Z2[:, :self.n2]
+        Y2 = irfft(self._eigsCy[np.newaxis, :] * rfft(X, 2 * self.n2, axis=1), 2 * self.n2, axis=1)
+        term2 = Y2[:, :self.n2]
 
         if self.penalization is not None:
             res = (term1 + term2).ravel(order='F') - self.penalization.diag * x_arr
         else:
             res = (term1 + term2).ravel(order='F')
 
-        return res.real
+        return res
       
     def _coeff_dot(self, x: npt.ArrayLike) -> np.ndarray:
         """
@@ -188,9 +186,9 @@ class Operators:
         """
         x_arr = self._check_array(x)
         X = x_arr.reshape(self.n1, self.n2, order='F')
-        Y = ifft2(self._lambda_S_inv * fft2(X))
+        Y = irfft2(self._lambda_S_inv * rfft2(X), s=X.shape)
 
-        return Y.ravel(order='F').real
+        return Y.ravel(order='F')
 
     def _strang_split_solve(self, x: npt.ArrayLike) -> np.ndarray:
         """
@@ -208,15 +206,15 @@ class Operators:
         x_arr = self._check_array(x)
         X = x_arr.reshape(self.n1, self.n2, order='F')
 
-        fftX = fft2(X)
+        fftX = rfft2(X)
         
-        Y = ifft2(self._lambda_S_inv * fftX)
+        Y = irfft2(self._lambda_S_inv * fftX, s=X.shape)
         term1 = self.penalization.domain_mask * Y
 
-        Z = ifft2(self._lambda_S_pen_inv * fftX)
+        Z = irfft2(self._lambda_S_pen_inv * fftX, s=X.shape)
         term2 = self.penalization.domain_complement_mask * Z
 
-        return (term1 + term2).ravel(order='F').real
+        return (term1 + term2).ravel(order='F')
 
     def _tau_solve(self, x: npt.ArrayLike) -> np.ndarray:
         """
