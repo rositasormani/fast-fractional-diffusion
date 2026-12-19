@@ -52,8 +52,8 @@ def test_example2_relative_error_is_small():
 def test_example3_solution():
     """
     Snapshot test: Example 3 has no exact solution, so this only checks that the solution
-    does not change. The reference value is max |u| at the final time, computed with the
-    code at commit 94f910c. The tolerance (rel=1e-6) is looser than the default because the
+    does not change. The reference value is max |u| at the final time, computed with this
+    code. The tolerance (rel=1e-6) is looser than the default because the
     solution depends on the solver tolerance (1e-8).
     """
     n = 32
@@ -63,7 +63,7 @@ def test_example3_solution():
     u_appr, _, _ = run_solver(ex, ex.tau, cg, rtol=1e-8, atol=0.0, reps=1)
     max_u_appr = np.abs(u_appr).max()
 
-    assert max_u_appr == pytest.approx(0.1327845418663289, rel=1e-6)
+    assert max_u_appr == pytest.approx(0.1280432641780032, rel=1e-6)
 
 
 @pytest.mark.parametrize(
@@ -78,9 +78,9 @@ def test_dense_solution_matches_iterative(example_class, kwargs):
     """
     The dense solver is exact up to round-off, while CG stops once the relative residual
     is below rtol, so the two solutions must agree within rtol (measured differences:
-    5.8e-10, 1.7e-10 and 2.8e-9 for examples 1, 2 and 3).
+    5.8e-10, 1.7e-10 and 3.6e-9 for examples 1, 2 and 3).
     Running all three examples also checks the penalization (examples 2 and 3) and the
-    initial step u1 (example 3) in the dense solver.
+    source term that depends on the solution (example 3) in the dense solver.
     """
     n = 32
     ex = example_class(n_steps=10, T=1.0, n_quad=5, **kwargs)

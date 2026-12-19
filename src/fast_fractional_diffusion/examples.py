@@ -30,7 +30,6 @@ class BaseExample(ABC):
         X, Y (np.ndarray): Coordinates of the interior grid points, shape (nx, ny).
         bx, by (np.ndarray): First columns of the Toeplitz matrices Bx and By.
         u0 (np.ndarray): Initial solution.
-        u1 (np.ndarray or None): Explicit approximation of the first time step (Example 3 only).
         u_exact (np.ndarray or None): Exact solution at the final time, if known.
     """
 
@@ -61,8 +60,7 @@ class BaseExample(ABC):
         # dt / 2 comes from the time discretization
         self._quad_weights = 0.5 * self.dt * dalpha * gamma(5.0 - self.alpha)
 
-        # Set by the examples that have them, otherwise None
-        self.u1: Optional[np.ndarray] = None
+        # Set by the examples that have it, otherwise None
         self.u_exact: Optional[np.ndarray] = None
 
     def _compute_omega(self, n_max: int) -> np.ndarray:
@@ -118,14 +116,21 @@ class BaseExample(ABC):
         self.bx = self._toeplitz_column(omega, nx, hx)
         self.by = self._toeplitz_column(omega, ny, hy)
 
-    def _compute_rhs(self, u_new: np.ndarray, u_curr: np.ndarray, t: float) -> np.ndarray:
-        """Computes the right-hand side vector for the time-stepping iteration."""
-        return self._rhs_mat @ u_curr + self.dt * self._f(u_new, u_curr, t)
+    def compute_rhs(self, u_curr: np.ndarray, u_prev: np.ndarray, t: float) -> np.ndarray:
+        """
+        Computes the right-hand side R @ u_curr + dt * f(u_mid, t) of the linear system.
+
+        The source term is evaluated at the midpoint t of the step, where the solution u_mid is
+        not known yet: it is extrapolated from the current solution and the previous one (eq. 6 of
+        the paper). At the first step there is no previous solution, so u_prev = u0. This replaces
+        the explicit midpoint step of the paper, which is unstable on these grids.
+        """
+        u_mid = 1.5 * u_curr - 0.5 * u_prev   # extrapolation at the midpoint t of the step
+        return self._rhs_mat @ u_curr + self.dt * self._f(u_mid, t)
 
     @abstractmethod
-    def _f(self, u_new: np.ndarray, u_curr: np.ndarray, t: float) -> np.ndarray:
-        """Computes source term vector f."""
-        pass
+    def _f(self, u: np.ndarray, t: float) -> np.ndarray:
+        """Computes the source term f at time t, for the solution u."""
 
     @staticmethod
     def _R1(r: np.ndarray) -> np.ndarray:
@@ -181,7 +186,7 @@ class Example1(BaseExample):
         term2 = yy2 * (self._R(self.X) + self._R(X_inv))
         self._initial_source_term = (xxyy2 - term1 - term2).ravel(order='F')
 
-    def _f(self, u_new: np.ndarray, u_curr: np.ndarray, t: float) -> np.ndarray:
+    def _f(self, u: np.ndarray, t: float) -> np.ndarray:
         return np.exp(t) * self._initial_source_term
 
     def _R(self, r: np.ndarray) -> np.ndarray:
@@ -237,7 +242,7 @@ class Example2(PenalizedBaseExample):
         self.u_exact = np.exp(-self.T) * self.u0
         self._initial_source_term = -self.u0 - self._P() - self._Q()
 
-    def _f(self, u_new: np.ndarray, u_curr: np.ndarray, t: float) -> np.ndarray:
+    def _f(self, u: np.ndarray, t: float) -> np.ndarray:
         res = np.exp(-t) * self._initial_source_term
         return res.real
 
@@ -281,10 +286,5 @@ class Example3(PenalizedBaseExample):
         super().set_grid(nx=nx, ny=ny)
         ops = self._setup_penalization()
 
-        # Explicit midpoint method to obtain the solution at the first time step 
-        F_input = self.u0 + 0.5 * self.dt * (ops._partial_dot(self.u0) + self.u0 * (1.0 - self.u0))
-        self.u1 = self.u0 + self.dt * (ops._partial_dot(F_input) + F_input * (1.0 - F_input))
-
-    def _f(self, u_new: np.ndarray, u_curr: np.ndarray, t: float) -> np.ndarray:
-        u_input = 1.5 * u_new - 0.5 * u_curr
-        return u_input * (1.0 - u_input)
+    def _f(self, u: np.ndarray, t: float) -> np.ndarray:
+        return u * (1.0 - u)

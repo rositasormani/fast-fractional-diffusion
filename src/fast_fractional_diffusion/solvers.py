@@ -67,18 +67,15 @@ def run_dense_solver(ex: BaseExample, reps: int = 10) -> Tuple[np.ndarray, float
     setup_time = perf_counter() - start
 
     # Initialize the solution
-    u_curr = ex.u0.copy()
-    if ex.u1 is not None:
-        u_new = ex.u1.copy()
-    else:
-        u_new = None
+    u_curr = ex.u0
+    u_prev = ex.u0   # no earlier solution: the first step uses f(u0)
 
     # Initialize CPU counter
     solve_total_time = 0.0
 
     # Run Cholesky solver over the time steps
     for t in ex.half_times:
-        b = ex._compute_rhs(u_new, u_curr, t)
+        b = ex.compute_rhs(u_curr, u_prev, t)
 
         start = perf_counter()
         for _ in range(reps):
@@ -86,6 +83,7 @@ def run_dense_solver(ex: BaseExample, reps: int = 10) -> Tuple[np.ndarray, float
         solve_total_time += (perf_counter() - start) / reps
 
         # Update solution
+        u_prev = u_curr
         u_curr = u_new.copy()
         if ex.is_penalized:
             u_curr[ex.penalization.outside_flat] = 0.0
@@ -113,11 +111,8 @@ def run_solver(
         average iterations per time step and average CPU time per time step (s).
     """
     # Initialize the solution
-    u_curr = ex.u0.copy()
-    if ex.u1 is not None:
-        u_new = ex.u1.copy()
-    else:
-        u_new = None
+    u_curr = ex.u0
+    u_prev = ex.u0   # no earlier solution: the first step uses f(u0)
 
     # Initialize iterations and CPU counters
     counter = IterationCounter()
@@ -126,7 +121,7 @@ def run_solver(
 
     # Run iterative solver over the time steps
     for i, t in enumerate(ex.half_times):
-        b = ex._compute_rhs(u_new, u_curr, t)
+        b = ex.compute_rhs(u_curr, u_prev, t)
 
         start = perf_counter()
         for _ in range(reps):
@@ -140,6 +135,7 @@ def run_solver(
             print(f"WARNING: {solver_name} failed to converge at step {i + 1} (t={t}).")
 
         # Update solution
+        u_prev = u_curr
         u_curr = u_new.copy()
         if ex.is_penalized:
             u_curr[ex.penalization.outside_flat] = 0.0

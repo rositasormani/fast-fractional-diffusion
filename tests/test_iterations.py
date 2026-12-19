@@ -39,9 +39,9 @@ def test_example1_iterations(n, expected_strang, expected_tau):
         (Example2, 16, 9.5, 5.5, 11.5, 6.0),
         (Example2, 32, 12.4, 6.0, 14.0, 6.0),
         (Example2, 64, 16.2, 6.0, 19.7, 7.0),
-        (Example3, 16, 10.0, 6.0, 11.3, 6.0),
-        (Example3, 32, 13.4, 6.0, 14.9, 6.5),
-        (Example3, 64, 16.8, 6.0, 18.9, 6.7),
+        (Example3, 16, 10.0, 6.0, 11.4, 6.0),
+        (Example3, 32, 13.1, 6.0, 14.8, 6.8),
+        (Example3, 64, 16.6, 6.1, 19.9, 7.0),
     ],
 )
 def test_penalized_examples_iterations(example_class, n, expected_strang, expected_tau,
