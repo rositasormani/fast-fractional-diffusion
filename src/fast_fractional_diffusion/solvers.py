@@ -53,7 +53,9 @@ def run_dense_solver(ex: BaseExample, reps: int = 10) -> Tuple[np.ndarray, float
     """
     start = perf_counter()
     A_dense = dense_coefficient_matrix(ex)
-    A_factor = cho_factor(A_dense)
+    factor, lower = cho_factor(A_dense)
+    # LAPACK works on column-major arrays: convert once here, not at every solve
+    A_factor = (np.asfortranarray(factor), lower)
     setup_time = perf_counter() - start
 
     # Initialize the solution
