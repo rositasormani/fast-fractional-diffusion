@@ -101,9 +101,10 @@ class Operators:
         tx = self.bx - np.concatenate((self.bx[2:], np.zeros(2)))
         ty = self.by - np.concatenate((self.by[2:], np.zeros(2)))
         alpha1 = np.pi * np.arange(1, self.n1 + 1) / (self.n1 + 1)
-        eigsTx = dst(tx, type=1) / np.sin(alpha1)
+        # SciPy's DST-I has a factor 2 that is not in the definition of the eigenvalues
+        eigsTx = dst(tx, type=1) / (2.0 * np.sin(alpha1))
         alpha2 = np.pi * np.arange(1, self.n2 + 1) / (self.n2 + 1)
-        eigsTy = dst(ty, type=1) / np.sin(alpha2)
+        eigsTy = dst(ty, type=1) / (2.0 * np.sin(alpha2))
 
         _lambda_T = 1.0 - eigsTx[:, np.newaxis] - eigsTy[np.newaxis, :]
         self._lambda_T_inv = 1.0 / _lambda_T

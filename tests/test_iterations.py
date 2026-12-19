@@ -17,7 +17,7 @@ from fast_fractional_diffusion import Example1, Example2, Example3, run_solver
     [
         (16, 8.0, 5.0),
         (32, 9.7, 5.0),
-        (64, 12.1, 5.0),
+        (64, 12.1, 6.0),
     ],
 )
 def test_example1_iterations(n, expected_strang, expected_tau):
@@ -35,12 +35,12 @@ def test_example1_iterations(n, expected_strang, expected_tau):
 @pytest.mark.parametrize(
     "example_class, n, expected_strang, expected_tau, expected_strang_split, expected_tau_split",
     [
-        (Example2, 16, 9.5, 5.2, 11.5, 5.5),
+        (Example2, 16, 9.5, 5.5, 11.5, 6.0),
         (Example2, 32, 12.4, 6.0, 14.0, 6.0),
-        (Example2, 64, 16.2, 6.0, 19.7, 6.6),
+        (Example2, 64, 16.2, 6.0, 19.7, 7.0),
         (Example3, 16, 10.0, 6.0, 11.3, 6.0),
-        (Example3, 32, 13.4, 6.0, 14.9, 6.4),
-        (Example3, 64, 16.8, 6.0, 18.9, 6.1),
+        (Example3, 32, 13.4, 6.0, 14.9, 6.5),
+        (Example3, 64, 16.8, 6.0, 18.9, 6.7),
     ],
 )
 def test_penalized_examples_iterations(example_class, n, expected_strang, expected_tau,
