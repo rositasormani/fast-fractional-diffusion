@@ -7,11 +7,50 @@ Algebra with Applications, 2024, DOI 10.1002/nla.2536).
 """
 
 from abc import ABC, abstractmethod
-from typing import Tuple, Optional
+from typing import Optional, Tuple
+
 import numpy as np
 from scipy.special import gamma
 
 from .operators import Operators, Penalization
+
+
+def _R1(r: np.ndarray) -> np.ndarray:
+    """Function R1 of Subsection 5.1 of the paper."""
+    return (r**3 - r**2) / np.log(r)
+
+
+def _R2(r: np.ndarray) -> np.ndarray:
+    """Function R2 of Subsection 5.1 of the paper, the derivative of R1."""
+    log_r = np.log(r)
+    return (3.0 * r**2 - 2.0 * r) / log_r + (r - r**2) / log_r**2
+
+
+def _R3(r: np.ndarray) -> np.ndarray:
+    """Function R3 of Subsection 5.1 of the paper, the derivative of R2."""
+    log_r = np.log(r)
+    return (6.0 * r - 2.0) / log_r + (3.0 - 5.0 * r) / log_r**2 + 2.0 * (r - 1.0) / log_r**3
+
+
+def _R(r: np.ndarray) -> np.ndarray:
+    """
+    Function R of Subsection 5.1 of the paper. The factors 24, 12 and 2 are gamma(5), 2 * gamma(4)
+    and gamma(3).
+    """
+    return 24.0 * _R1(r) - 12.0 * _R2(r) + 2.0 * _R3(r)
+
+
+def _P(s: np.ndarray, s_end: np.ndarray, c: float) -> np.ndarray:
+    """
+    Function P of Subsection 5.2 of the paper, for points s in the interval (-s_end, s_end). Q is
+    the same function with x and y swapped, and c is the semi-axis of the ellipse along s.
+    """
+    left = s + s_end    # distances from the two ends of the interval
+    right = s_end - s
+    term1 = 24.0 * (_R1(left) + _R1(right))
+    term2 = -24.0 * s_end * (_R2(left) + _R2(right))
+    term3 = 8.0 * s_end**2 * (_R3(left) + _R3(right))
+    return (term1 + term2 + term3) / c**4
 
 
 class BaseExample(ABC):
@@ -29,12 +68,14 @@ class BaseExample(ABC):
         half_times (np.ndarray): Midpoints of the time steps, where the source term is evaluated.
         X, Y (np.ndarray): Coordinates of the interior grid points, shape (nx, ny).
         bx, by (np.ndarray): First columns of the Toeplitz matrices Bx and By.
+        coeff_mat, strang, tau, strang_split, tau_split (LinearOperator): Coefficient matrix and
+            preconditioners, see Operators.
         u0 (np.ndarray): Initial solution.
         u_exact (np.ndarray or None): Exact solution at the final time, if known.
     """
 
-    domx: Tuple[float, float] = (0.0, 1.0)
-    domy: Tuple[float, float] = (0.0, 1.0)
+    domx: Tuple[float, float]
+    domy: Tuple[float, float]
     is_penalized: bool = False
 
     def __init__(self, n_steps: int, T: float, n_quad: int):
@@ -116,6 +157,19 @@ class BaseExample(ABC):
         self.bx = self._toeplitz_column(omega, nx, hx)
         self.by = self._toeplitz_column(omega, ny, hy)
 
+    def _set_operators(self, penalization: Optional[Penalization] = None) -> None:
+        """
+        Creates the matrix operators and preconditioners for the current grid. Without penalization
+        the split preconditioners are None.
+        """
+        ops = Operators(self.bx, self.by, penalization)
+        self.coeff_mat = ops.coeff_mat
+        self._rhs_mat = ops.rhs_mat
+        self.strang = ops.strang
+        self.tau = ops.tau
+        self.strang_split = ops.strang_split
+        self.tau_split = ops.tau_split
+
     def compute_rhs(self, u_curr: np.ndarray, u_prev: np.ndarray, t: float) -> np.ndarray:
         """
         Computes the right-hand side R @ u_curr + dt * f(u_mid, t) of the linear system.
@@ -132,159 +186,100 @@ class BaseExample(ABC):
     def _f(self, u: np.ndarray, t: float) -> np.ndarray:
         """Computes the source term f at time t, for the solution u."""
 
-    @staticmethod
-    def _R1(r: np.ndarray) -> np.ndarray:
-        """Helper function R1 as defined in Subsection 5.1."""
-        logr = np.emath.log(r)
-        return (r**3 - r**2) / logr
-
-    @staticmethod
-    def _R2(r: np.ndarray) -> np.ndarray:
-        """Helper function R2 as defined in Subsection 5.1."""
-        r2 = r**2
-        logr = np.emath.log(r)
-        logr2 = logr**2
-        return (3.0 * r2 - 2.0 * r) / logr + (r - r2) / logr2
-
-    @staticmethod
-    def _R3(r: np.ndarray) -> np.ndarray:
-        """Helper function R3 as defined in Subsection 5.1."""
-        logr = np.emath.log(r)
-        logr2 = logr**2
-        logr3 = logr**3
-        return (6.0 * r - 2.0) / logr + (3.0 - 5.0 * r) / logr2 + 2.0 * (r - 1.0) / logr3
-
 
 class Example1(BaseExample):
-    """Concrete implementation for Example 1 of the reference paper."""
+    """
+    Example 1 of the paper: unit square, no penalization, with exact solution
+    u(x, y, t) = exp(t) * x^2 * (1 - x)^2 * y^2 * (1 - y)^2.
+    """
 
     domx = (0.0, 1.0)
     domy = (0.0, 1.0)
 
     def set_grid(self, nx: int, ny: int) -> None:
-        super().set_grid(nx=nx, ny=ny)
+        super().set_grid(nx, ny)
+        self._set_operators()
 
-        # Linear system setup
-        ops = Operators(self.bx, self.by)
-        self.coeff_mat = ops.coeff_mat
-        self.strang = ops.strang
-        self.tau = ops.tau
-
-        # Solutions setup
-        X_inv = 1.0 - self.X
-        Y_inv = 1.0 - self.Y
-        xx2 = (self.X**2) * (X_inv**2)
-        yy2 = (self.Y**2) * (Y_inv**2)
-        xxyy2 = xx2 * yy2
-
-        self.u0 = xxyy2.ravel(order='F')
+        # Initial solution u0 and exact solution u_exact
+        px = self.X**2 * (1.0 - self.X)**2
+        py = self.Y**2 * (1.0 - self.Y)**2
+        self.u0 = (px * py).ravel(order='F')
         self.u_exact = np.exp(self.T) * self.u0
 
-        # Source term setup
-        self._rhs_mat = ops.rhs_mat
-        term1 = xx2 * (self._R(self.Y) + self._R(Y_inv))
-        term2 = yy2 * (self._R(self.X) + self._R(X_inv))
-        self._initial_source_term = (xxyy2 - term1 - term2).ravel(order='F')
+        # Source term at t = 0; f(t) = exp(t) * f0
+        Rx = _R(self.X) + _R(1.0 - self.X)
+        Ry = _R(self.Y) + _R(1.0 - self.Y)
+        f0 = px * py - px * Ry - py * Rx
+        self._f0 = f0.ravel(order='F')
 
     def _f(self, u: np.ndarray, t: float) -> np.ndarray:
-        return np.exp(t) * self._initial_source_term
-
-    def _R(self, r: np.ndarray) -> np.ndarray:
-        """Helper function R as defined in Subsection 5.1."""
-        return 24.0 * self._R1(r) - 12.0 * self._R2(r) + 2.0 * self._R3(r)
+        return np.exp(t) * self._f0
 
 
-class PenalizedBaseExample(BaseExample, ABC):
-    """Intermediate class for penalized domain problems (Examples 2 and 3)."""
+class PenalizedBaseExample(BaseExample):
+    """
+    Base class of the penalized problems (Examples 2 and 3).
 
-    a: float = 0.25
-    b: float = 0.25
-    domx: Tuple[float, float] = (-a, a)
-    domy: Tuple[float, float] = (-b, b)
-    is_penalized: bool = True
+    The physical domain is the ellipse (x/a)^2 + (y/b)^2 < 1. The equation is solved on the
+    rectangle [-a, a] x [-b, b] that contains it, with a penalization that pushes the solution to
+    zero outside the ellipse.
+    """
 
-    def __init__(
-        self,
-        n_steps: int,
-        T: float,
-        n_quad: int,
-        eta: float,
-    ) -> None:
+    a = 0.25
+    b = 0.25
+    domx = (-a, a)
+    domy = (-b, b)
+    is_penalized = True
+
+    def __init__(self, n_steps: int, T: float, n_quad: int, eta: float):
+        """
+        Args:
+            eta (float): Penalization parameter: the smaller it is, the closer to zero the solution
+                outside the ellipse. The other arguments are those of BaseExample.
+        """
         super().__init__(n_steps, T, n_quad)
         self.eta = eta
 
-    def _setup_penalization(self) -> Operators:
-        """Sets up domain penalization mask, matrix operators and initial solution."""
-        self.domain_equation = (self.X / self.a)**2 + (self.Y / self.b)**2 - 1.0
-        outside = self.domain_equation >= 0.0
+    def set_grid(self, nx: int, ny: int) -> None:
+        super().set_grid(nx, ny)
+
+        ellipse = (self.X / self.a)**2 + (self.Y / self.b)**2 - 1.0   # negative inside the domain
+        outside = ellipse >= 0.0
         self.penalization = Penalization(self.eta, self.dt, outside)
+        self._set_operators(self.penalization)
 
-        ops = Operators(self.bx, self.by, self.penalization)
-        self.coeff_mat = ops.coeff_mat
-        self.strang = ops.strang
-        self.tau = ops.tau
-        self.strang_split = ops.strang_split
-        self.tau_split = ops.tau_split
-        self._rhs_mat = ops.rhs_mat
-
-        self.u0 = (self.domain_equation**2).ravel(order='F')
-        self.u0[self.penalization.outside_flat] = 0.0
-        return ops
+        # Initial solution, zero outside the domain
+        self.u0 = np.where(outside, 0.0, ellipse**2).ravel(order='F')
 
 
 class Example2(PenalizedBaseExample):
-    """Concrete implementation for Example 2 of the reference paper."""
+    """
+    Example 2 of the paper: elliptic domain, with exact solution
+    u(x, y, t) = exp(-t) * ((x/a)^2 + (y/b)^2 - 1)^2.
+    """
 
     def set_grid(self, nx: int, ny: int) -> None:
-        super().set_grid(nx=nx, ny=ny)
-        self._setup_penalization()
-
+        super().set_grid(nx, ny)
         self.u_exact = np.exp(-self.T) * self.u0
-        self._initial_source_term = -self.u0 - self._P() - self._Q()
+
+        # Source term at t = 0, zero outside the domain; f(t) = exp(-t) * f0
+        inside = ~self.penalization.outside
+        x, y = self.X[inside], self.Y[inside]
+        x_end = (self.a / self.b) * np.sqrt(self.b**2 - y**2)
+        y_end = (self.b / self.a) * np.sqrt(self.a**2 - x**2)
+        P_plus_Q = np.zeros_like(self.X)
+        P_plus_Q[inside] = _P(x, x_end, self.a) + _P(y, y_end, self.b)
+        self._f0 = -self.u0 - P_plus_Q.ravel(order='F')
 
     def _f(self, u: np.ndarray, t: float) -> np.ndarray:
-        res = np.exp(-t) * self._initial_source_term
-        return res.real
-
-    def _P(self) -> np.ndarray:
-        """Helper function P(x,y) as defined in Subsection 5.2."""
-        XR = (self.a / self.b) * np.emath.sqrt(self.b**2 - self.Y**2)
-        XL = -XR
-        ZL = self.X - XL
-        ZR = XR - self.X
-
-        a4 = self.a**4
-        term1 = (24.0 / a4) * (self._R1(ZL) + self._R1(ZR))
-        term2 = (24.0 / a4) * (XL * self._R2(ZL) - XR * self._R2(ZR))
-        term3 = (8.0 / a4) * ((XL**2) * self._R3(ZL) + (XR**2) * self._R3(ZR))
-
-        res = term1 + term2 + term3
-        res[self.penalization.outside] = 0.0
-        return res.ravel(order='F')
- 
-    def _Q(self) -> np.ndarray:
-        """Helper function Q(x,y) as defined in Subsection 5.2."""
-        YR = (self.b / self.a) * np.emath.sqrt(self.a**2 - self.X**2)
-        YL = -YR
-        ZL = self.Y - YL
-        ZR = YR - self.Y
-
-        b4 = self.b**4
-        term1 = (24.0 / b4) * (self._R1(ZL) + self._R1(ZR))
-        term2 = (24.0 / b4) * (YL * self._R2(ZL) - YR * self._R2(ZR))
-        term3 = (8.0 / b4) * ((YL**2) * self._R3(ZL) + (YR**2) * self._R3(ZR))
-
-        res = term1 + term2 + term3
-        res[self.penalization.outside] = 0.0
-        return res.ravel(order='F')
+        return np.exp(-t) * self._f0
 
 
 class Example3(PenalizedBaseExample):
-    """Concrete implementation for Example 3 of the reference paper."""
-
-    def set_grid(self, nx: int, ny: int) -> None:
-        super().set_grid(nx=nx, ny=ny)
-        ops = self._setup_penalization()
+    """
+    Example 3 of the paper: same domain and initial solution as Example 2, with the nonlinear source
+    term f(u) = u * (1 - u). The exact solution is not known.
+    """
 
     def _f(self, u: np.ndarray, t: float) -> np.ndarray:
         return u * (1.0 - u)
