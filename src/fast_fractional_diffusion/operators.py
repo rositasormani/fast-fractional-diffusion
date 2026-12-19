@@ -1,7 +1,7 @@
 """Matrix-free operators and preconditioners of the discretized problem, based on FFTs and DSTs."""
 
 from dataclasses import dataclass
-from typing import Callable, Optional
+from collections.abc import Callable
 
 import numpy as np
 from scipy.fft import fft, rfft, irfft, rfft2, irfft2, dst, dstn, idstn
@@ -79,7 +79,7 @@ class Operators:
             They are not symmetric, so they need GMRES instead of CG.
     """
 
-    def __init__(self, bx: np.ndarray, by: np.ndarray, penalization: Optional[Penalization] = None):
+    def __init__(self, bx: np.ndarray, by: np.ndarray, penalization: Penalization | None = None):
         """
         Creates the operators and computes the FFTs and eigenvalues they use at every product.
 

@@ -7,7 +7,6 @@ Algebra with Applications, 2024, DOI 10.1002/nla.2536).
 """
 
 from abc import ABC, abstractmethod
-from typing import Optional, Tuple
 
 import numpy as np
 from scipy.special import gamma
@@ -74,8 +73,8 @@ class BaseExample(ABC):
         u_exact (np.ndarray or None): Exact solution at the final time, if known.
     """
 
-    domx: Tuple[float, float]
-    domy: Tuple[float, float]
+    domx: tuple[float, float]
+    domy: tuple[float, float]
     is_penalized: bool = False
 
     def __init__(self, n_steps: int, T: float, n_quad: int):
@@ -102,7 +101,7 @@ class BaseExample(ABC):
         self._quad_weights = 0.5 * self.dt * dalpha * gamma(5.0 - self.alpha)
 
         # Set by the examples that have it, otherwise None
-        self.u_exact: Optional[np.ndarray] = None
+        self.u_exact: np.ndarray | None = None
 
     def _compute_omega(self, n_max: int) -> np.ndarray:
         """
@@ -157,7 +156,7 @@ class BaseExample(ABC):
         self.bx = self._toeplitz_column(omega, nx, hx)
         self.by = self._toeplitz_column(omega, ny, hy)
 
-    def _set_operators(self, penalization: Optional[Penalization] = None) -> None:
+    def _set_operators(self, penalization: Penalization | None = None) -> None:
         """
         Creates the matrix operators and preconditioners for the current grid. Without penalization
         the split preconditioners are None.
