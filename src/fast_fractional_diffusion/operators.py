@@ -12,39 +12,64 @@ from scipy.sparse.linalg import LinearOperator
 @dataclass
 class Penalization:
     """
-    Dataclass holding domain penalization parameters and masks.
-    
+    Penalization that pushes the solution to zero at the grid points outside the physical domain.
+
     Attributes:
         eta (float): Penalization parameter.
         dt (float): Time step size.
-        domain_mask (np.ndarray): Boolean array of shape (n1, n2) where True 
-                                  indicates the physical domain.
+        inside (np.ndarray): Boolean mask of shape (n1, n2), True inside the physical domain.
+        outside (np.ndarray): Complement of inside, same shape.
+        outside_flat (np.ndarray): The mask outside as a 1D array of length N (column-major).
+        penalty (float): Value dt / (2 * eta) added to the diagonal at the points outside.
+        diag (np.ndarray): Diagonal of the penalization matrix D, 1D array of length N.
     """
     eta: float
     dt: float
-    domain_mask: np.ndarray
+    inside: np.ndarray
 
     def __post_init__(self):
-        # We assume domain_mask is 2D: shape (n1, n2)
-        self.domain_complement_mask = ~self.domain_mask
-        self.domain_complement_mask_flat = self.domain_complement_mask.ravel(order='F')
-        self.constant = self.dt / (2.0 * self.eta)
-        # The diagonal of the penalization matrix, flattened for 1D array operations
-        self.diag = self.constant * self.domain_complement_mask_flat
+        self.outside = ~self.inside
+        self.outside_flat = self.outside.ravel(order='F')
+        self.penalty = self.dt / (2.0 * self.eta)
+        self.diag = self.penalty * self.outside_flat
+
+
+def _strang_eigenvalues(b: np.ndarray) -> np.ndarray:
+    """
+    Computes the eigenvalues of the Strang approximation of the symmetric Toeplitz matrix with
+    first column b. The approximation is a symmetric circulant matrix, so its eigenvalues are
+    real and given by the FFT of its first column.
+    """
+    n = len(b)
+    m = n // 2
+    return fft(np.concatenate((b[0:m+1], b[n-m-1:0:-1]))).real
+
+
+def _tau_eigenvalues(b: np.ndarray) -> np.ndarray:
+    """
+    Computes the eigenvalues of the Tau approximation of the symmetric Toeplitz matrix with
+    first column b. The approximation is diagonalized by the sine transform (DST-I), so its
+    eigenvalues are obtained from the DST-I of its first column t.
+    """
+    n = len(b)
+    t = b - np.concatenate((b[2:], np.zeros(2)))
+    theta = np.pi * np.arange(1, n + 1) / (n + 1)
+    # SciPy's DST-I has a factor 2 that is not in the definition of the eigenvalues
+    return dst(t, type=1) / (2.0 * np.sin(theta))
 
 
 class Operators:
     """
     Represents the matrix operators and preconditioners in the linear systems.
     """
-    def __init__(self, bx: npt.ArrayLike, by: npt.ArrayLike, pen: Optional[Penalization] = None):
+    def __init__(self, bx: npt.ArrayLike, by: npt.ArrayLike, penalization: Optional[Penalization] = None):
         """
         Initializes the linear system matrices and preconditioners.
         
         Args:
             bx (array_like): 1D array with the first column of the Toeplitz matrix Bx.
             by (array_like): 1D array with the first column of the Toeplitz matrix By.
-            pen (Penalization, optional): Configuration for domain penalization. Defaults to None.
+            penalization (Penalization, optional): Configuration for domain penalization. Defaults to None.
         """
         self.bx = np.asarray(bx)
         if self.bx.ndim != 1:
@@ -57,9 +82,7 @@ class Operators:
         self.n2 = len(self.by)
         
         # Penalization configuration
-        if pen is not None and not isinstance(pen, Penalization):
-            raise ValueError("pen must be None or an instance of Penalization.")
-        self.penalization = pen
+        self.penalization = penalization
 
         # Size, shape and type of the linear system
         self.N = self.n1 * self.n2
@@ -81,36 +104,37 @@ class Operators:
             self.strang_split = None
             self.tau_split = None
 
-        # CIRCULANT EMBEDDING SETUP (for efficient Toeplitz matrix-vector product)
+        self._setup_matvec()
+        self._setup_strang()
+        self._setup_tau()
+
+    def _setup_matvec(self) -> None:
+        """Computes the FFTs used to apply Bx and By, embedded in circulant matrices of size 2n."""
         self._eigsCx = rfft(np.concatenate([self.bx, [0.0], self.bx[-1:0:-1]]))
         self._eigsCy = rfft(np.concatenate([self.by, [0.0], self.by[-1:0:-1]]))
 
-        # STRANG PRECONDITIONERS SETUP
-        m1 = self.n1 // 2
-        m2 = self.n2 // 2
-        eigsSx = fft(np.concatenate((self.bx[0:m1+1], self.bx[self.n1-m1-1:0:-1]))).real
-        eigsSy = rfft(np.concatenate((self.by[0:m2+1], self.by[self.n2-m2-1:0:-1]))).real
+    def _setup_strang(self) -> None:
+        """Computes the inverse eigenvalues of the Strang preconditioners."""
+        eigsSx = _strang_eigenvalues(self.bx)
+        # rfft2 halves the second axis: keep only the matching eigenvalues
+        eigsSy = _strang_eigenvalues(self.by)[:self.n2 // 2 + 1]
 
-        _lambda_S = 1.0 - eigsSx[:, np.newaxis] - eigsSy[np.newaxis, :]
-        self._lambda_S_inv = 1.0 / _lambda_S
-
-        if self.penalization is not None:
-            self._lambda_S_pen_inv = 1.0 / (_lambda_S + self.penalization.constant)
-
-        # TAU PRECONDITIONERS SETUP
-        tx = self.bx - np.concatenate((self.bx[2:], np.zeros(2)))
-        ty = self.by - np.concatenate((self.by[2:], np.zeros(2)))
-        alpha1 = np.pi * np.arange(1, self.n1 + 1) / (self.n1 + 1)
-        # SciPy's DST-I has a factor 2 that is not in the definition of the eigenvalues
-        eigsTx = dst(tx, type=1) / (2.0 * np.sin(alpha1))
-        alpha2 = np.pi * np.arange(1, self.n2 + 1) / (self.n2 + 1)
-        eigsTy = dst(ty, type=1) / (2.0 * np.sin(alpha2))
-
-        _lambda_T = 1.0 - eigsTx[:, np.newaxis] - eigsTy[np.newaxis, :]
-        self._lambda_T_inv = 1.0 / _lambda_T
+        lambda_S = 1.0 - eigsSx[:, np.newaxis] - eigsSy[np.newaxis, :]
+        self._lambda_S_inv = 1.0 / lambda_S
 
         if self.penalization is not None:
-            self._lambda_T_pen_inv = 1.0 / (_lambda_T + self.penalization.constant)
+            self._lambda_S_pen_inv = 1.0 / (lambda_S + self.penalization.penalty)
+
+    def _setup_tau(self) -> None:
+        """Computes the inverse eigenvalues of the Tau preconditioners."""
+        eigsTx = _tau_eigenvalues(self.bx)
+        eigsTy = _tau_eigenvalues(self.by)
+
+        lambda_T = 1.0 - eigsTx[:, np.newaxis] - eigsTy[np.newaxis, :]
+        self._lambda_T_inv = 1.0 / lambda_T
+
+        if self.penalization is not None:
+            self._lambda_T_pen_inv = 1.0 / (lambda_T + self.penalization.penalty)
 
     def _check_array(self, x: npt.ArrayLike) -> np.ndarray:
         "Checks array compatibility with the linear system dimensions."
@@ -209,10 +233,10 @@ class Operators:
         fftX = rfft2(X)
         
         Y = irfft2(self._lambda_S_inv * fftX, s=X.shape)
-        term1 = self.penalization.domain_mask * Y
+        term1 = self.penalization.inside * Y
 
         Z = irfft2(self._lambda_S_pen_inv * fftX, s=X.shape)
-        term2 = self.penalization.domain_complement_mask * Z
+        term2 = self.penalization.outside * Z
 
         return (term1 + term2).ravel(order='F')
 
@@ -253,9 +277,9 @@ class Operators:
         dstX = dstn(X, type=1, axes=(0, 1))
 
         Y = idstn(self._lambda_T_inv * dstX, type=1, axes=(0, 1))
-        term1 = self.penalization.domain_mask * Y
+        term1 = self.penalization.inside * Y
 
         Z = idstn(self._lambda_T_pen_inv * dstX, type=1, axes=(0, 1))
-        term2 = self.penalization.domain_complement_mask * Z
+        term2 = self.penalization.outside * Z
         
         return (term1 + term2).ravel(order='F')

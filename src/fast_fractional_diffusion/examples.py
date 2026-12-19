@@ -218,10 +218,10 @@ class PenalizedBaseExample(BaseExample, ABC):
     def _setup_penalization(self) -> Operators:
         """Sets up domain penalization mask, matrix operators and initial solution."""
         self.domain_equation = (self.X / self.a)**2 + (self.Y / self.b)**2 - 1.0
-        self.domain_mask = self.domain_equation < 0.0
-        self.pen = Penalization(self.eta, self.dt, self.domain_mask)
+        inside = self.domain_equation < 0.0
+        self.penalization = Penalization(self.eta, self.dt, inside)
 
-        ops = Operators(self.bx, self.by, self.pen)
+        ops = Operators(self.bx, self.by, self.penalization)
         self.coeff_mat = ops.coeff_mat
         self.strang = ops.strang
         self.tau = ops.tau
@@ -230,7 +230,7 @@ class PenalizedBaseExample(BaseExample, ABC):
         self._rhs_mat = ops.rhs_mat
 
         self.u0 = (self.domain_equation**2).ravel(order='F')
-        self.u0[self.pen.domain_complement_mask_flat] = 0.0
+        self.u0[self.penalization.outside_flat] = 0.0
         return ops
 
 
@@ -261,7 +261,7 @@ class Example2(PenalizedBaseExample):
         term3 = (8.0 / a4) * ((XL**2) * self._R3(ZL) + (XR**2) * self._R3(ZR))
 
         res = term1 + term2 + term3
-        res[self.pen.domain_complement_mask] = 0.0
+        res[self.penalization.outside] = 0.0
         return res.ravel(order='F')
  
     def _Q(self) -> np.ndarray:
@@ -277,7 +277,7 @@ class Example2(PenalizedBaseExample):
         term3 = (8.0 / b4) * ((YL**2) * self._R3(ZL) + (YR**2) * self._R3(ZR))
 
         res = term1 + term2 + term3
-        res[self.pen.domain_complement_mask] = 0.0
+        res[self.penalization.outside] = 0.0
         return res.ravel(order='F')
 
 

@@ -125,8 +125,8 @@ def test_split_preconditioner_matches_dense_matrix(example_class, kwargs, name):
 
     P = dense_preconditioner(ex, APPROXIMATIONS[name])
     y_inside = np.linalg.solve(P, x)
-    y_outside = np.linalg.solve(P + ex.pen.constant * np.eye(ex.N), x)
-    y_dense = np.where(ex.pen.domain_complement_mask_flat, y_outside, y_inside)
+    y_outside = np.linalg.solve(P + ex.penalization.penalty * np.eye(ex.N), x)
+    y_dense = np.where(ex.penalization.outside_flat, y_outside, y_inside)
     y_fast = getattr(ex, name + "_split") @ x
 
     np.testing.assert_allclose(y_fast, y_dense, rtol=1e-10)

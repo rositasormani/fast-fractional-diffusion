@@ -41,7 +41,7 @@ def dense_coefficient_matrix(ex: BaseExample) -> np.ndarray:
     for i in range(ex.n1):
         A[i::ex.n1, i::ex.n1] -= By
     if ex.is_penalized:
-        A[np.diag_indices(ex.N)] += ex.pen.diag
+        A[np.diag_indices(ex.N)] += ex.penalization.diag
     return A
 
 
@@ -88,7 +88,7 @@ def run_dense_solver(ex: BaseExample, reps: int = 10) -> Tuple[np.ndarray, float
         # Update solution
         u_curr = u_new.copy()
         if ex.is_penalized:
-            u_curr[ex.pen.domain_complement_mask_flat] = 0.0
+            u_curr[ex.penalization.outside_flat] = 0.0
 
     # Compute average solve time per time step
     solve_avg_time = solve_total_time / ex.M
@@ -142,7 +142,7 @@ def run_solver(
         # Update solution
         u_curr = u_new.copy()
         if ex.is_penalized:
-            u_curr[ex.pen.domain_complement_mask_flat] = 0.0
+            u_curr[ex.penalization.outside_flat] = 0.0
 
     # Compute average metrics per time step
     iters = total_iters / ex.M
