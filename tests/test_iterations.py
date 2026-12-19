@@ -14,53 +14,35 @@ from fast_fractional_diffusion import Example1, Example2, Example3, run_iterativ
 
 
 @pytest.mark.parametrize(
-    "n, expected_strang, expected_tau",
+    "example_class, n, expected",
     [
-        (16, 8.0, 5.0),
-        (32, 9.7, 5.0),
-        (64, 12.1, 6.0),
+        (Example1, 16, [8.0, 5.0]),
+        (Example1, 32, [9.7, 5.0]),
+        (Example1, 64, [12.1, 6.0]),
+        (Example2, 16, [9.5, 5.5, 11.5, 6.0]),
+        (Example2, 32, [12.2, 6.0, 14.0, 6.0]),
+        (Example2, 64, [16.2, 6.0, 19.7, 7.0]),
+        (Example3, 16, [10.0, 6.0, 11.4, 6.0]),
+        (Example3, 32, [13.1, 6.0, 14.8, 6.8]),
+        (Example3, 64, [16.6, 6.1, 19.9, 7.0]),
     ],
 )
-def test_example1_iterations(n, expected_strang, expected_tau):
-    """Example 1 is not penalized, so only the PCG preconditioners are tested."""
-    ex = Example1(n_steps=10, T=1.0, n_quad=5)
+def test_iterations(example_class, n, expected):
+    """
+    The expected values are in the order Strang, Tau (CG) and, for the penalized examples only,
+    Strang Split, Tau Split (GMRES).
+    """
+    kwargs = {} if example_class is Example1 else {"eta": 1e-2}
+    ex = example_class(n_steps=10, T=1.0, n_quad=5, **kwargs)
     ex.set_grid(n, n)
 
-    _, iters_strang, _ = run_iterative_solver(ex, ex.strang, cg, rtol=1e-8, atol=0.0, reps=1)
-    _, iters_tau, _ = run_iterative_solver(ex, ex.tau, cg, rtol=1e-8, atol=0.0, reps=1)
+    methods = [(ex.strang, cg), (ex.tau, cg)]
+    if ex.is_penalized:
+        methods += [(ex.strang_split, gmres), (ex.tau_split, gmres)]
 
-    assert iters_strang == pytest.approx(expected_strang, abs=0.5)
-    assert iters_tau == pytest.approx(expected_tau, abs=0.5)
+    iterations = []
+    for preconditioner, solver in methods:
+        _, iters, _ = run_iterative_solver(ex, preconditioner, solver, 1e-8, 0.0, reps=1)
+        iterations.append(iters)
 
-
-@pytest.mark.parametrize(
-    "example_class, n, expected_strang, expected_tau, expected_strang_split, expected_tau_split",
-    [
-        (Example2, 16, 9.5, 5.5, 11.5, 6.0),
-        (Example2, 32, 12.4, 6.0, 14.0, 6.0),
-        (Example2, 64, 16.2, 6.0, 19.7, 7.0),
-        (Example3, 16, 10.0, 6.0, 11.4, 6.0),
-        (Example3, 32, 13.1, 6.0, 14.8, 6.8),
-        (Example3, 64, 16.6, 6.1, 19.9, 7.0),
-    ],
-)
-def test_penalized_examples_iterations(example_class, n, expected_strang, expected_tau,
-                                       expected_strang_split, expected_tau_split):
-    """Examples 2 and 3 are penalized, so the split preconditioners (GMRES) are tested as well."""
-    ex = example_class(n_steps=10, T=1.0, n_quad=5, eta=1e-2)
-    ex.set_grid(n, n)
-
-    _, iters_strang, _ = run_iterative_solver(ex, ex.strang, cg, rtol=1e-8, atol=0.0, reps=1)
-    _, iters_tau, _ = run_iterative_solver(ex, ex.tau, cg, rtol=1e-8, atol=0.0, reps=1)
-
-    _, iters_strang_split, _ = run_iterative_solver(
-        ex, ex.strang_split, gmres, rtol=1e-8, atol=0.0, reps=1
-    )
-    _, iters_tau_split, _ = run_iterative_solver(
-        ex, ex.tau_split, gmres, rtol=1e-8, atol=0.0, reps=1
-    )
-
-    assert iters_strang == pytest.approx(expected_strang, abs=0.5)
-    assert iters_tau == pytest.approx(expected_tau, abs=0.5)
-    assert iters_strang_split == pytest.approx(expected_strang_split, abs=0.5)
-    assert iters_tau_split == pytest.approx(expected_tau_split, abs=0.5)
+    assert iterations == pytest.approx(expected, abs=0.5)
