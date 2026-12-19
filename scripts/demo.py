@@ -21,7 +21,7 @@ import pandas as pd
 from scipy.linalg import norm
 from scipy.sparse.linalg import cg, gmres
 
-from fast_fractional_diffusion import BaseExample, Example1, Example2, Example3, run_solver
+from fast_fractional_diffusion import BaseExample, Example1, Example2, Example3, run_iterative_solver
 from fast_fractional_diffusion.plotting import plot_solution
 
 
@@ -63,8 +63,8 @@ def run_demo(
     ex.set_grid(n, n)
 
     # CG METHOD
-    u_appr, iter_S, cpu_S = run_solver(ex, ex.strang, cg, rtol, atol, reps)
-    _, iter_T, cpu_T = run_solver(ex, ex.tau, cg, rtol, atol, reps)
+    u_appr, iter_S, cpu_S = run_iterative_solver(ex, ex.strang, cg, rtol, atol, reps)
+    _, iter_T, cpu_T = run_iterative_solver(ex, ex.tau, cg, rtol, atol, reps)
 
     results = {
         "Preconditioner": ["Strang", "Tau"],
@@ -74,8 +74,8 @@ def run_demo(
 
     # GMRES METHOD (only for Examples 2 and 3 where penalization is applied)
     if ex.is_penalized:
-        _, iter_Ss, cpu_Ss = run_solver(ex, ex.strang_split, gmres, rtol, atol, reps, callback_type='pr_norm')
-        _, iter_Ts, cpu_Ts = run_solver(ex, ex.tau_split, gmres, rtol, atol, reps, callback_type='pr_norm')
+        _, iter_Ss, cpu_Ss = run_iterative_solver(ex, ex.strang_split, gmres, rtol, atol, reps)
+        _, iter_Ts, cpu_Ts = run_iterative_solver(ex, ex.tau_split, gmres, rtol, atol, reps)
 
         results["Preconditioner"].extend(["Strang Split", "Tau Split"])
         results["Iterations per step"].extend([iter_Ss, iter_Ts])

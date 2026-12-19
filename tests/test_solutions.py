@@ -13,7 +13,9 @@ import numpy as np
 import pytest
 from scipy.sparse.linalg import cg
 
-from fast_fractional_diffusion import Example1, Example2, Example3, run_solver, run_dense_solver
+from fast_fractional_diffusion import (
+    Example1, Example2, Example3, run_dense_solver, run_iterative_solver
+)
 
 
 def test_example1_relative_error_is_small():
@@ -27,7 +29,7 @@ def test_example1_relative_error_is_small():
     ex = Example1(n_steps=10, T=1.0, n_quad=5)
     ex.set_grid(n, n)
 
-    u_appr, _, _ = run_solver(ex, ex.tau, cg, rtol=1e-8, atol=0.0, reps=1)
+    u_appr, _, _ = run_iterative_solver(ex, ex.tau, cg, rtol=1e-8, atol=0.0, reps=1)
 
     rel_error = np.linalg.norm(ex.u_exact - u_appr) / np.linalg.norm(ex.u_exact)
     assert rel_error < 2e-3
@@ -43,7 +45,7 @@ def test_example2_relative_error_is_small():
     ex = Example2(n_steps=10, T=1.0, n_quad=5, eta=1e-2)
     ex.set_grid(n, n)
 
-    u_appr, _, _ = run_solver(ex, ex.tau, cg, rtol=1e-8, atol=0.0, reps=1)
+    u_appr, _, _ = run_iterative_solver(ex, ex.tau, cg, rtol=1e-8, atol=0.0, reps=1)
 
     rel_error = np.linalg.norm(ex.u_exact - u_appr) / np.linalg.norm(ex.u_exact)
     assert rel_error < 1.5e-2
@@ -60,7 +62,7 @@ def test_example3_solution():
     ex = Example3(n_steps=10, T=1.0, n_quad=5, eta=1e-2)
     ex.set_grid(n, n)
 
-    u_appr, _, _ = run_solver(ex, ex.tau, cg, rtol=1e-8, atol=0.0, reps=1)
+    u_appr, _, _ = run_iterative_solver(ex, ex.tau, cg, rtol=1e-8, atol=0.0, reps=1)
     max_u_appr = np.abs(u_appr).max()
 
     assert max_u_appr == pytest.approx(0.1280432641780032, rel=1e-6)
@@ -87,7 +89,7 @@ def test_dense_solution_matches_iterative(example_class, kwargs):
     ex.set_grid(n, n)
 
     rtol = 1e-8
-    u_appr, _, _ = run_solver(ex, ex.tau, cg, rtol, atol=0.0, reps=1)
+    u_appr, _, _ = run_iterative_solver(ex, ex.tau, cg, rtol, atol=0.0, reps=1)
     u_dense, _, _ = run_dense_solver(ex, reps=1)
 
     rel_error = np.linalg.norm(u_dense - u_appr) / np.linalg.norm(u_dense)

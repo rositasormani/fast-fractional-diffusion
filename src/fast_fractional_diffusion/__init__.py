@@ -2,7 +2,7 @@
 
 from .examples import BaseExample, Example1, Example2, Example3
 from .operators import Operators, Penalization
-from .solvers import run_solver, run_dense_solver
+from .solvers import run_iterative_solver, run_dense_solver
 
 __all__ = [
     "BaseExample",
@@ -11,6 +11,6 @@ __all__ = [
     "Example3",
     "Operators",
     "Penalization",
-    "run_solver",
+    "run_iterative_solver",
     "run_dense_solver",
 ]

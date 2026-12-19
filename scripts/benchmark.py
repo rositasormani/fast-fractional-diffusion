@@ -19,7 +19,7 @@ import numpy as np
 import pandas as pd
 from scipy.sparse.linalg import cg, gmres
 
-from fast_fractional_diffusion import BaseExample, Example1, Example2, Example3, run_solver, run_dense_solver
+from fast_fractional_diffusion import BaseExample, Example1, Example2, Example3, run_iterative_solver, run_dense_solver
 
 
 # Fixed parameters, as in the paper
@@ -95,20 +95,20 @@ def benchmark_example(ex: BaseExample, n: int) -> list[dict]:
     grid_setup_time = perf_counter() - start
 
     methods = [
-        ("CG + Strang", cg, ex.strang, {}),
-        ("CG + Tau", cg, ex.tau, {})
+        ("CG + Strang", cg, ex.strang),
+        ("CG + Tau", cg, ex.tau)
     ]
     if ex.is_penalized:
         methods.extend([
-            ("GMRES + Strang Split", gmres, ex.strang_split, {"callback_type": "pr_norm"}),
-            ("GMRES + Tau Split", gmres, ex.tau_split, {"callback_type": "pr_norm"})
+            ("GMRES + Strang Split", gmres, ex.strang_split),
+            ("GMRES + Tau Split", gmres, ex.tau_split)
         ])
     if n <= UNPRECONDITIONED_MAX_N:
-        methods.insert(0, ("CG", cg, None, {}))
+        methods.insert(0, ("CG", cg, None))
 
     rows = []
-    for name, solver, precond, kwargs in methods:
-        u, iters, step_time = run_solver(ex, precond, solver, RTOL, ATOL, reps, **kwargs)
+    for name, solver, precond in methods:
+        u, iters, step_time = run_iterative_solver(ex, precond, solver, RTOL, ATOL, reps)
         rows.append(make_row(ex, n, name, u, iters, grid_setup_time, step_time, reps))
     if n <= DENSE_MAX_N:
         u, setup_dense_time, step_dense_time = run_dense_solver(ex, reps)
