@@ -218,8 +218,8 @@ class PenalizedBaseExample(BaseExample, ABC):
     def _setup_penalization(self) -> Operators:
         """Sets up domain penalization mask, matrix operators and initial solution."""
         self.domain_equation = (self.X / self.a)**2 + (self.Y / self.b)**2 - 1.0
-        inside = self.domain_equation < 0.0
-        self.penalization = Penalization(self.eta, self.dt, inside)
+        outside = self.domain_equation >= 0.0
+        self.penalization = Penalization(self.eta, self.dt, outside)
 
         ops = Operators(self.bx, self.by, self.penalization)
         self.coeff_mat = ops.coeff_mat

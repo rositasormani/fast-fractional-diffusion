@@ -1,10 +1,9 @@
 """Linear operators and preconditioners for the discretized problem."""
 
 from dataclasses import dataclass
-from typing import Optional
+from typing import Callable, Optional
 
 import numpy as np
-import numpy.typing as npt
 from scipy.fft import fft, rfft, irfft, rfft2, irfft2, dst, dstn, idstn
 from scipy.sparse.linalg import LinearOperator
 
@@ -17,18 +16,16 @@ class Penalization:
     Attributes:
         eta (float): Penalization parameter.
         dt (float): Time step size.
-        inside (np.ndarray): Boolean mask of shape (n1, n2), True inside the physical domain.
-        outside (np.ndarray): Complement of inside, same shape.
+        outside (np.ndarray): Boolean mask of shape (n1, n2), True outside the physical domain.
         outside_flat (np.ndarray): The mask outside as a 1D array of length N (column-major).
         penalty (float): Value dt / (2 * eta) added to the diagonal at the points outside.
         diag (np.ndarray): Diagonal of the penalization matrix D, 1D array of length N.
     """
     eta: float
     dt: float
-    inside: np.ndarray
+    outside: np.ndarray
 
     def __post_init__(self):
-        self.outside = ~self.inside
         self.outside_flat = self.outside.ravel(order='F')
         self.penalty = self.dt / (2.0 * self.eta)
         self.diag = self.penalty * self.outside_flat
@@ -42,7 +39,9 @@ def _strang_eigenvalues(b: np.ndarray) -> np.ndarray:
     """
     n = len(b)
     m = n // 2
-    return fft(np.concatenate((b[0:m+1], b[n-m-1:0:-1]))).real
+    # First column of the circulant matrix, e.g. b0 b1 b2 b3 b2 b1 for n = 6
+    c = np.concatenate((b[:m + 1], b[n - m - 1:0:-1]))
+    return fft(c).real
 
 
 def _tau_eigenvalues(b: np.ndarray) -> np.ndarray:
@@ -52,6 +51,7 @@ def _tau_eigenvalues(b: np.ndarray) -> np.ndarray:
     eigenvalues are obtained from the DST-I of its first column t.
     """
     n = len(b)
+    # First column of the Tau matrix: b0-b2, b1-b3, ..., with the last two entries unchanged
     t = b - np.concatenate((b[2:], np.zeros(2)))
     theta = np.pi * np.arange(1, n + 1) / (n + 1)
     # SciPy's DST-I has a factor 2 that is not in the definition of the eigenvalues
@@ -60,226 +60,170 @@ def _tau_eigenvalues(b: np.ndarray) -> np.ndarray:
 
 class Operators:
     """
-    Represents the matrix operators and preconditioners in the linear systems.
+    Matrix operators and preconditioners of the linear systems M @ u_new = R @ u_curr + dt * f.
+
+    The matrices are never built: every operator computes its product with a vector. Grid
+    functions are vectorized in column-major order, and the notation in the docstrings is:
+        Bx, By: symmetric Toeplitz matrices with first columns bx, by
+        Ax = I_n2 ⊗ Bx, Ay = By ⊗ I_n1: discretized distributed-order fractional derivatives
+            along x and y, multiplied by dt / 2
+        D: diagonal penalization matrix (penalized systems only, otherwise zero)
+        M = I - Ax - Ay + D: coefficient matrix
+        R = I + Ax + Ay - D: right-hand side matrix
+
+    Attributes:
+        coeff_mat, rhs_mat (LinearOperator): Products with M and R.
+        strang, tau (LinearOperator): Inverses of the Strang and Tau preconditioners.
+        strang_split, tau_split (LinearOperator or None): Split variants, which treat the points
+            inside and outside the domain separately (penalized systems only, otherwise None).
+            They are not symmetric, so they need GMRES instead of CG.
     """
-    def __init__(self, bx: npt.ArrayLike, by: npt.ArrayLike, penalization: Optional[Penalization] = None):
+
+    def __init__(self, bx: np.ndarray, by: np.ndarray, penalization: Optional[Penalization] = None):
         """
-        Initializes the linear system matrices and preconditioners.
-        
+        Creates the operators and computes the FFTs and eigenvalues they use at every product.
+
         Args:
-            bx (array_like): 1D array with the first column of the Toeplitz matrix Bx.
-            by (array_like): 1D array with the first column of the Toeplitz matrix By.
-            penalization (Penalization, optional): Configuration for domain penalization. Defaults to None.
+            bx (np.ndarray): First column of the Toeplitz matrix Bx, 1D array of length n1.
+            by (np.ndarray): First column of the Toeplitz matrix By, 1D array of length n2.
+            penalization (Penalization, optional): Penalization outside the physical domain
+                (default: None, no penalization).
         """
-        self.bx = np.asarray(bx)
-        if self.bx.ndim != 1:
-            raise ValueError("bx must be a 1D array.")
-        self.n1 = len(self.bx)
-
-        self.by = np.asarray(by)
-        if self.by.ndim != 1:
-            raise ValueError("by must be a 1D array.")
-        self.n2 = len(self.by)
-        
-        # Penalization configuration
+        self.bx = bx
+        self.by = by
+        self.n1 = len(bx)
+        self.n2 = len(by)
         self.penalization = penalization
-
-        # Size, shape and type of the linear system
-        self.N = self.n1 * self.n2
-        self.shape = (self.N, self.N)
-        self.dtype = np.result_type(self.bx.dtype, self.by.dtype)
-
-        # Coefficient and right-hand side matrix operators
-        self.coeff_mat = LinearOperator(shape=self.shape, matvec=self._coeff_dot, dtype=self.dtype)
-        self.rhs_mat = LinearOperator(shape=self.shape, matvec=self._rhs_dot, dtype=self.dtype)
-
-        # Preconditioners operators
-        self.strang = LinearOperator(shape=self.shape, matvec=self._strang_solve, dtype=self.dtype)
-        self.tau = LinearOperator(shape=self.shape, matvec=self._tau_solve, dtype=self.dtype)
-
-        if self.penalization is not None:
-            self.strang_split = LinearOperator(shape=self.shape, matvec=self._strang_split_solve, dtype=self.dtype)
-            self.tau_split = LinearOperator(shape=self.shape, matvec=self._tau_split_solve, dtype=self.dtype)
-        else:
-            self.strang_split = None
-            self.tau_split = None
 
         self._setup_matvec()
         self._setup_strang()
         self._setup_tau()
 
+        # Matrices M and R
+        self.coeff_mat = self._linear_operator(self._coeff_dot)
+        self.rhs_mat = self._linear_operator(self._rhs_dot)
+
+        # Preconditioners
+        self.strang = self._linear_operator(self._strang_solve)
+        self.tau = self._linear_operator(self._tau_solve)
+        if self.penalization is not None:
+            self.strang_split = self._linear_operator(self._strang_split_solve)
+            self.tau_split = self._linear_operator(self._tau_split_solve)
+        else:
+            self.strang_split = None
+            self.tau_split = None
+
+    def _linear_operator(self, matvec: Callable) -> LinearOperator:
+        """Wraps a matrix-vector product as a SciPy operator of the size of the linear system."""
+        N = self.n1 * self.n2
+        return LinearOperator(shape=(N, N), matvec=matvec, dtype=float)
+
     def _setup_matvec(self) -> None:
-        """Computes the FFTs used to apply Bx and By, embedded in circulant matrices of size 2n."""
-        self._eigsCx = rfft(np.concatenate([self.bx, [0.0], self.bx[-1:0:-1]]))
-        self._eigsCy = rfft(np.concatenate([self.by, [0.0], self.by[-1:0:-1]]))
+        """
+        Computes the eigenvalues of Cx and Cy, the circulant matrices of size 2*n1 and 2*n2 that
+        embed Bx and By. Only the first half is stored (rfft): the other half is its mirror image.
+        """
+        cx = np.concatenate((self.bx, [0.0], self.bx[-1:0:-1]))
+        cy = np.concatenate((self.by, [0.0], self.by[-1:0:-1]))
+        self._eigs_Cx = rfft(cx)
+        self._eigs_Cy = rfft(cy)
 
     def _setup_strang(self) -> None:
-        """Computes the inverse eigenvalues of the Strang preconditioners."""
-        eigsSx = _strang_eigenvalues(self.bx)
+        """
+        Computes the inverse eigenvalues of the Strang preconditioner
+        S = I - I_n2 ⊗ Sx - Sy ⊗ I_n1, where Sx and Sy are the Strang approximations of Bx
+        and By. For penalized systems, also those of S + penalty * I, which the split variant
+        uses outside the domain.
+        """
+        eigs_Sx = _strang_eigenvalues(self.bx)
         # rfft2 halves the second axis: keep only the matching eigenvalues
-        eigsSy = _strang_eigenvalues(self.by)[:self.n2 // 2 + 1]
-
-        lambda_S = 1.0 - eigsSx[:, np.newaxis] - eigsSy[np.newaxis, :]
-        self._lambda_S_inv = 1.0 / lambda_S
-
+        eigs_Sy = _strang_eigenvalues(self.by)[:self.n2 // 2 + 1]
+        eigs_S = 1.0 - eigs_Sx[:, np.newaxis] - eigs_Sy[np.newaxis, :]
+        self._inv_eigs_S = 1.0 / eigs_S
         if self.penalization is not None:
-            self._lambda_S_pen_inv = 1.0 / (lambda_S + self.penalization.penalty)
+            self._inv_eigs_S_outside = 1.0 / (eigs_S + self.penalization.penalty)
 
     def _setup_tau(self) -> None:
-        """Computes the inverse eigenvalues of the Tau preconditioners."""
-        eigsTx = _tau_eigenvalues(self.bx)
-        eigsTy = _tau_eigenvalues(self.by)
-
-        lambda_T = 1.0 - eigsTx[:, np.newaxis] - eigsTy[np.newaxis, :]
-        self._lambda_T_inv = 1.0 / lambda_T
-
+        """
+        Computes the inverse eigenvalues of the Tau preconditioner
+        T = I - I_n2 ⊗ Tx - Ty ⊗ I_n1, where Tx and Ty are the Tau approximations of Bx
+        and By. For penalized systems, also those of T + penalty * I, which the split variant
+        uses outside the domain.
+        """
+        eigs_Tx = _tau_eigenvalues(self.bx)
+        eigs_Ty = _tau_eigenvalues(self.by)
+        eigs_T = 1.0 - eigs_Tx[:, np.newaxis] - eigs_Ty[np.newaxis, :]
+        self._inv_eigs_T = 1.0 / eigs_T
         if self.penalization is not None:
-            self._lambda_T_pen_inv = 1.0 / (lambda_T + self.penalization.penalty)
+            self._inv_eigs_T_outside = 1.0 / (eigs_T + self.penalization.penalty)
 
-    def _check_array(self, x: npt.ArrayLike) -> np.ndarray:
-        "Checks array compatibility with the linear system dimensions."
-        x_arr = np.asarray(x)
-        if x_arr.ndim != 1:
-            raise ValueError("Input must be a 1D array.")
-        if len(x_arr) != self.N:
-            raise ValueError(f"Incompatible dimensions: expected length {self.N}, got {len(x_arr)}.")
-        return x_arr
-
-    def _partial_dot(self, x: npt.ArrayLike) -> np.ndarray:
+    def _partial_dot(self, x: np.ndarray) -> np.ndarray:
         """
-        Computes (Ax + Ay - D) @ x using circulant embedding and FFT,
-        where D is the penalization matrix (if present).
-
-        Args:
-            x (np.ndarray): 1D array of length N.
-
-        Returns:
-            np.ndarray: Result of the matrix-vector product.
+        Computes (Ax + Ay - D) @ x, the part that the products with M and R have in common.
+        Ax and Ay are applied with FFTs (circulant embedding of Bx and By), in O(N log N)
+        operations.
         """
-        x_arr = self._check_array(x)
-        X = x_arr.reshape(self.n1, self.n2, order='F')
+        X = x.reshape(self.n1, self.n2, order='F')
 
-        # Ax @ x
-        Y1 = irfft(self._eigsCx[:, np.newaxis] * rfft(X, 2 * self.n1, axis=0), 2 * self.n1, axis=0)
-        term1 = Y1[:self.n1, :]
+        # Ax @ x: pad with zeros to length 2*n1 (done by rfft), apply Cx, keep the first n1 rows
+        Yx = irfft(self._eigs_Cx[:, np.newaxis] * rfft(X, 2 * self.n1, axis=0), 2 * self.n1, axis=0)
+        Yx = Yx[:self.n1, :]
 
-        # Ay @ x
-        Y2 = irfft(self._eigsCy[np.newaxis, :] * rfft(X, 2 * self.n2, axis=1), 2 * self.n2, axis=1)
-        term2 = Y2[:, :self.n2]
+        # Ay @ x: the same along the second axis
+        Yy = irfft(self._eigs_Cy[np.newaxis, :] * rfft(X, 2 * self.n2, axis=1), 2 * self.n2, axis=1)
+        Yy = Yy[:, :self.n2]
 
+        y = (Yx + Yy).ravel(order='F')
         if self.penalization is not None:
-            res = (term1 + term2).ravel(order='F') - self.penalization.diag * x_arr
-        else:
-            res = (term1 + term2).ravel(order='F')
+            y -= self.penalization.diag * x
+        return y
 
-        return res
-      
-    def _coeff_dot(self, x: npt.ArrayLike) -> np.ndarray:
+    def _coeff_dot(self, x: np.ndarray) -> np.ndarray:
+        """Computes M @ x, with M = I - (Ax + Ay - D) the coefficient matrix."""
+        return x - self._partial_dot(x)
+
+    def _rhs_dot(self, x: np.ndarray) -> np.ndarray:
+        """Computes R @ x, with R = I + (Ax + Ay - D) the right-hand side matrix."""
+        return x + self._partial_dot(x)
+
+    def _strang_solve(self, x: np.ndarray) -> np.ndarray:
         """
-        Computes M @ x, with M the coefficient matrix.
-
-        Args:
-            x (array_like): 1D array of length N.
-
-        Returns:
-            np.ndarray: Result of the matrix-vector product.
+        Computes S^-1 @ x. S is block circulant with circulant blocks, so it is diagonalized by the
+        2D FFT: transform, multiply by the inverse eigenvalues, transform back.
         """
-        return np.asarray(x) - self._partial_dot(x)
-
-    def _rhs_dot(self, x: npt.ArrayLike) -> np.ndarray:
-        """
-        Computes R @ x, with R the right-hand side matrix.
-
-        Args:
-            x (array_like): 1D array of length N.
-
-        Returns:
-            np.ndarray: Result of the matrix-vector product.
-        """
-        return np.asarray(x) + self._partial_dot(x)
-
-    def _strang_solve(self, x: npt.ArrayLike) -> np.ndarray:
-        """
-        Action of the Strang preconditioner S^-1 on x, using 2D FFT.
-
-        Args:
-            x (array_like): 1D array of length N.
-
-        Returns:
-            np.ndarray: Result of S^-1 @ x.
-        """
-        x_arr = self._check_array(x)
-        X = x_arr.reshape(self.n1, self.n2, order='F')
-        Y = irfft2(self._lambda_S_inv * rfft2(X), s=X.shape)
-
+        X = x.reshape(self.n1, self.n2, order='F')
+        Y = irfft2(self._inv_eigs_S * rfft2(X), s=X.shape)
         return Y.ravel(order='F')
 
-    def _strang_split_solve(self, x: npt.ArrayLike) -> np.ndarray:
+    def _strang_split_solve(self, x: np.ndarray) -> np.ndarray:
         """
-        Action of the split Strang preconditioner S^-1 on x, using 2D FFT.
-
-        Args:
-            x (array_like): 1D array of length N.
-
-        Returns:
-            np.ndarray: Result of S^-1 @ x.
+        Applies the split Strang preconditioner to x: the result is S^-1 @ x at the points inside
+        the domain and (S + penalty * I)^-1 @ x at the points outside.
         """
-        if self.penalization is None:
-            raise RuntimeError("Split preconditioners are only available for penalized systems.")
-        
-        x_arr = self._check_array(x)
-        X = x_arr.reshape(self.n1, self.n2, order='F')
-
-        fftX = rfft2(X)
-        
-        Y = irfft2(self._lambda_S_inv * fftX, s=X.shape)
-        term1 = self.penalization.inside * Y
-
-        Z = irfft2(self._lambda_S_pen_inv * fftX, s=X.shape)
-        term2 = self.penalization.outside * Z
-
-        return (term1 + term2).ravel(order='F')
-
-    def _tau_solve(self, x: npt.ArrayLike) -> np.ndarray:
-        """
-        Action of the Tau preconditioner T^-1 on x, using 2D DST.
-
-        Args:
-            x (array_like): 1D array of length N.
-
-        Returns:
-            np.ndarray: Result of T^-1 @ x.
-        """
-        x_arr = self._check_array(x)
-        X = x_arr.reshape(self.n1, self.n2, order='F')
-
-        dstX = dstn(X, type=1, axes=(0, 1))
-        Y = idstn(self._lambda_T_inv * dstX, type=1, axes=(0, 1))
-
+        X = x.reshape(self.n1, self.n2, order='F')
+        X_hat = rfft2(X)
+        Y_inside = irfft2(self._inv_eigs_S * X_hat, s=X.shape)
+        Y_outside = irfft2(self._inv_eigs_S_outside * X_hat, s=X.shape)
+        Y = np.where(self.penalization.outside, Y_outside, Y_inside)
         return Y.ravel(order='F')
 
-    def _tau_split_solve(self, x: npt.ArrayLike) -> np.ndarray:
+    def _tau_solve(self, x: np.ndarray) -> np.ndarray:
         """
-        Action of the split Tau preconditioner T^-1 on x, using 2D DST.
-
-        Args:
-            x (array_like): 1D array of length N.
-
-        Returns:
-            np.ndarray: Result of T^-1 @ x.
+        Computes T^-1 @ x. T is diagonalized by the 2D discrete sine transform (DST-I): transform,
+        multiply by the inverse eigenvalues, transform back.
         """
-        if self.penalization is None:
-            raise RuntimeError("Split preconditioners are only available for penalized systems.")
-        
-        x_arr = self._check_array(x)
-        X = x_arr.reshape(self.n1, self.n2, order='F')
+        X = x.reshape(self.n1, self.n2, order='F')
+        Y = idstn(self._inv_eigs_T * dstn(X, type=1), type=1)
+        return Y.ravel(order='F')
 
-        dstX = dstn(X, type=1, axes=(0, 1))
-
-        Y = idstn(self._lambda_T_inv * dstX, type=1, axes=(0, 1))
-        term1 = self.penalization.inside * Y
-
-        Z = idstn(self._lambda_T_pen_inv * dstX, type=1, axes=(0, 1))
-        term2 = self.penalization.outside * Z
-        
-        return (term1 + term2).ravel(order='F')
+    def _tau_split_solve(self, x: np.ndarray) -> np.ndarray:
+        """
+        Applies the split Tau preconditioner to x: the result is T^-1 @ x at the points inside
+        the domain and (T + penalty * I)^-1 @ x at the points outside.
+        """
+        X = x.reshape(self.n1, self.n2, order='F')
+        X_hat = dstn(X, type=1)
+        Y_inside = idstn(self._inv_eigs_T * X_hat, type=1)
+        Y_outside = idstn(self._inv_eigs_T_outside * X_hat, type=1)
+        Y = np.where(self.penalization.outside, Y_outside, Y_inside)
+        return Y.ravel(order='F')
