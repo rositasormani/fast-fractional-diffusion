@@ -1,9 +1,9 @@
 """
-Plots the benchmark results saved by scripts/benchmark.py and saves the figures as PNG files.
+Draws the figures of the benchmark results saved by benchmark.py, as PNG files.
 
 Usage (from the repository root):
-  python scripts/plot_results.py
-  python scripts/plot_results.py --help
+    python scripts/plot_results.py
+    python scripts/plot_results.py --help
 """
 
 import argparse
@@ -19,77 +19,65 @@ STYLES = {
     "CG": {"color": "#00b894", "marker": "s"},
     "CG + Strang": {"color": "#f47230", "marker": "^"},
     "CG + Tau": {"color": "#257de0", "marker": "o", "linewidth": 3},
-    "GMRES + Strang Split": {"color": "#f47230", "marker": "^", "linestyle": "--", "markerfacecolor": "white"},
-    "GMRES + Tau Split": {"color": "#257de0", "marker": "o", "linestyle": "--", "markerfacecolor": "white"},
+    "GMRES + Strang Split": {
+        "color": "#f47230", "marker": "^", "linestyle": "--", "markerfacecolor": "white"
+    },
+    "GMRES + Tau Split": {
+        "color": "#257de0", "marker": "o", "linestyle": "--", "markerfacecolor": "white"
+    },
     "Dense (Cholesky)": {"color": "#444444", "marker": "D"},
 }
 
 
 def plot_methods(ax: plt.Axes, df: pd.DataFrame, column: str) -> None:
-    """
-    Draws one line per method on ax: the given column of df against the number of unknowns.
-    """
+    """Draws on ax one line per method: the given column of df against the number of unknowns."""
     for method, style in STYLES.items():
-        data = df[df["method"] == method]
-        data = data.dropna(subset=[column])  # the dense solver has no iterations
+        # The dense solver has no iterations: its line is skipped in that figure
+        data = df[df["method"] == method].dropna(subset=[column])
         if data.empty:
             continue
         ax.plot(data["unknowns"], data[column], label=method, **style)
 
     ax.set_xscale("log")
-    ax.set_xlabel("Unknowns (n²)")
+    ax.set_yscale("log")
+    grids = df[["n", "unknowns"]].drop_duplicates()
+    ax.set_xticks(grids["unknowns"], [f"{n}²" for n in grids["n"]])
+    ax.set_xticks([], minor=True)
+    ax.set_xlabel("Number of unknowns")
     ax.grid(alpha=0.3)
     ax.legend(loc="upper left")
 
 
-def plot_total_time(df: pd.DataFrame, output_dir: Path) -> None:
+def plot_figure(
+    df: pd.DataFrame, examples: list[int], column: str, title: str, ylabel: str, path: Path
+) -> None:
     """
-    Main figure: total simulation time of each method for Example 1.
+    Draws a figure with one plot per example, side by side, and saves it to path.
+
+    Args:
+        df (pd.DataFrame): Benchmark results.
+        examples (list[int]): Numbers of the examples to plot.
+        column (str): Column of df to plot, e.g. "total_time".
+        title (str): Title of the figure.
+        ylabel (str): Label of the vertical axis.
+        path (Path): PNG file to write.
     """
-    fig, ax = plt.subplots(figsize=(8, 5))
-    plot_methods(ax, df[df["example"] == "Example1"], "total_time")
-
-    ax.set_yscale("log")
-    ax.set_ylabel("Total time (s)")
-    ax.set_title("Time to run the whole simulation (Example 1)")
-
-    fig.savefig(output_dir / "total_time.png", dpi=200, bbox_inches="tight")
-    plt.close(fig)
-
-
-def plot_iterations(df: pd.DataFrame, output_dir: Path) -> None:
-    """
-    Average iterations per time step of each iterative method for Example 1.
-    """
-    fig, ax = plt.subplots(figsize=(8, 5))
-    plot_methods(ax, df[df["example"] == "Example1"], "iterations")
-
-    ax.set_yscale("log")
-    ax.set_ylabel("Iterations")
-    ax.set_title("Average number of iterations per time step (Example 1)")
-
-    fig.savefig(output_dir / "iterations.png", dpi=200, bbox_inches="tight")
-    plt.close(fig)
-
-
-def plot_penalized_examples(df: pd.DataFrame, output_dir: Path) -> None:
-    """
-    Total simulation time of each method for the penalized examples (2 and 3), side by side.
-    """
-    fig, axes = plt.subplots(1, 2, figsize=(13, 5), sharey=True)
-    for ax, example in zip(axes, ["Example2", "Example3"]):
-        plot_methods(ax, df[df["example"] == example], "total_time")
-
-        ax.set_yscale("log")
-        ax.set_title(f"Time to run the whole simulation ({example.replace('Example', 'Example ')})")
-
-    axes[0].set_ylabel("Total time (s)")
-    fig.savefig(output_dir / "total_time_penalized.png", dpi=200, bbox_inches="tight")
+    n_plots = len(examples)
+    fig, axes = plt.subplots(
+        1, n_plots, figsize=(1 + 6.5 * n_plots, 5), sharey=True, squeeze=False,
+        layout="constrained"
+    )
+    for ax, example in zip(axes.flat, examples):
+        plot_methods(ax, df[df["example"] == f"Example{example}"], column)
+        ax.set_title(f"Example {example}")
+    axes[0, 0].set_ylabel(ylabel)
+    fig.suptitle(title)
+    fig.savefig(path, dpi=200)
     plt.close(fig)
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Plots the benchmark results.")
+    parser = argparse.ArgumentParser(description="Draw the figures of the benchmark results.")
     parser.add_argument(
         "--input", type=Path, default=Path("results/benchmark.csv"),
         help="Input CSV file with benchmark results (default: results/benchmark.csv)."
@@ -102,9 +90,19 @@ def main():
 
     args.output_dir.mkdir(parents=True, exist_ok=True)
     df = pd.read_csv(args.input)
-    plot_total_time(df, args.output_dir)
-    plot_iterations(df, args.output_dir)
-    plot_penalized_examples(df, args.output_dir)
+
+    plot_figure(
+        df, [1], "total_time", "Time to run the whole simulation", "Total time (s)",
+        args.output_dir / "total_time.png"
+    )
+    plot_figure(
+        df, [1], "iterations", "Average number of iterations per time step", "Iterations",
+        args.output_dir / "iterations.png"
+    )
+    plot_figure(
+        df, [2, 3], "total_time", "Time to run the whole simulation", "Total time (s)",
+        args.output_dir / "total_time_penalized.png"
+    )
 
 
 if __name__ == "__main__":
