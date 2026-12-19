@@ -1,12 +1,9 @@
 """
-Tests on the computed solutions.
+Tests on the computed solutions, on a 32 x 32 grid.
 
-Examples 1 and 2 have an exact solution, so their relative error is checked against
-a threshold. Example 3 has none, so its solution is checked against a reference value.
-Finally, the dense direct solver is checked against the preconditioned iterative solver.
-
-All tests use n = 32: on finer grids the error stops decreasing (see below), so a finer
-grid would only make the tests slower.
+Examples 1 and 2 have an exact solution, so their relative error is checked against a threshold.
+Example 3 has none, so its solution is checked against a reference value. Finally, the solutions of
+the dense direct solver and of the preconditioned iterative solver are compared.
 """
 
 import numpy as np
@@ -18,40 +15,33 @@ from fast_fractional_diffusion import (
 )
 
 
-def test_example1_relative_error_is_small():
+@pytest.fixture(params=[Example1, Example2, Example3])
+def ex(request):
+    """Each example on a 32 x 32 grid."""
+    kwargs = {} if request.param is Example1 else {"eta": 1e-2}
+    ex = request.param(n_steps=10, T=1.0, n_quad=5, **kwargs)
+    ex.set_grid(32, 32)
+    return ex
+
+
+def relative_error(u, u_ref):
+    return np.linalg.norm(u - u_ref) / np.linalg.norm(u_ref)
+
+
+@pytest.mark.parametrize("ex, max_error", [(Example1, 2e-3), (Example2, 1.5e-2)], indirect=["ex"])
+def test_error_is_small(ex, max_error):
     """
-    The threshold is about twice the error of the current code (9.49e-4): loose enough to
-    ignore round-off changes, tight enough to catch a wrong solution.
-    With only 10 time steps the time discretization error dominates, so the error does not
-    decrease for n > 32.
+    The thresholds are about twice the errors of the current code (9.5e-4 and 8.3e-3): loose enough
+    to ignore round-off changes, tight enough to catch a wrong solution. The errors do not decrease
+    on finer grids, because they come from the time step and the quadrature in Example 1, and from
+    the penalization in Example 2.
     """
-    n = 32
-    ex = Example1(n_steps=10, T=1.0, n_quad=5)
-    ex.set_grid(n, n)
-
-    u_appr, _, _ = run_iterative_solver(ex, ex.tau, cg, rtol=1e-8, atol=0.0, reps=1)
-
-    rel_error = np.linalg.norm(ex.u_exact - u_appr) / np.linalg.norm(ex.u_exact)
-    assert rel_error < 2e-3
+    u, _, _ = run_iterative_solver(ex, ex.tau, cg, rtol=1e-8, atol=0.0, reps=1)
+    assert relative_error(u, ex.u_exact) < max_error
 
 
-def test_example2_relative_error_is_small():
-    """
-    The threshold is about twice the error of the current code (8.29e-3).
-    With eta = 1e-2 the penalization error dominates, so the error does not decrease
-    for n > 32.
-    """
-    n = 32
-    ex = Example2(n_steps=10, T=1.0, n_quad=5, eta=1e-2)
-    ex.set_grid(n, n)
-
-    u_appr, _, _ = run_iterative_solver(ex, ex.tau, cg, rtol=1e-8, atol=0.0, reps=1)
-
-    rel_error = np.linalg.norm(ex.u_exact - u_appr) / np.linalg.norm(ex.u_exact)
-    assert rel_error < 1.5e-2
-
-
-def test_example3_solution():
+@pytest.mark.parametrize("ex", [Example3], indirect=True)
+def test_example3_solution(ex):
     """
     Snapshot test: Example 3 has no exact solution, so this only checks that the solution
     does not change. The reference value is max |u| at the final time, computed with this
@@ -59,39 +49,17 @@ def test_example3_solution():
     solution too slowly, and with smaller steps max |u| tends to zero. The tolerance (rel=1e-6) is
     looser than the default because the solution depends on the solver tolerance (1e-8).
     """
-    n = 32
-    ex = Example3(n_steps=10, T=1.0, n_quad=5, eta=1e-2)
-    ex.set_grid(n, n)
-
-    u_appr, _, _ = run_iterative_solver(ex, ex.tau, cg, rtol=1e-8, atol=0.0, reps=1)
-    max_u_appr = np.abs(u_appr).max()
-
-    assert max_u_appr == pytest.approx(0.1280432641780032, rel=1e-6)
+    u, _, _ = run_iterative_solver(ex, ex.tau, cg, rtol=1e-8, atol=0.0, reps=1)
+    assert np.abs(u).max() == pytest.approx(0.1280432641780032, rel=1e-6)
 
 
-@pytest.mark.parametrize(
-    "example_class, kwargs",
-    [
-        (Example1, {}),
-        (Example2, {"eta": 1e-2}),
-        (Example3, {"eta": 1e-2})
-    ]
-)
-def test_dense_solution_matches_iterative(example_class, kwargs):
+def test_dense_solver(ex):
     """
-    The dense solver is exact up to round-off, while CG stops once the relative residual
-    is below rtol, so the two solutions must agree within rtol (measured differences:
-    5.8e-10, 1.7e-10 and 3.6e-9 for examples 1, 2 and 3).
-    Running all three examples also checks the penalization (examples 2 and 3) and the
-    source term that depends on the solution (example 3) in the dense solver.
+    The dense solver is exact up to round-off, while CG stops when the relative residual is below
+    rtol, so the two solutions must agree to about rtol (the largest difference is 3.6e-9, in
+    Example 3).
     """
-    n = 32
-    ex = example_class(n_steps=10, T=1.0, n_quad=5, **kwargs)
-    ex.set_grid(n, n)
-
     rtol = 1e-8
-    u_appr, _, _ = run_iterative_solver(ex, ex.tau, cg, rtol, atol=0.0, reps=1)
+    u, _, _ = run_iterative_solver(ex, ex.tau, cg, rtol, atol=0.0, reps=1)
     u_dense, _, _ = run_dense_solver(ex, reps=1)
-
-    rel_error = np.linalg.norm(u_dense - u_appr) / np.linalg.norm(u_dense)
-    assert rel_error < rtol
+    assert relative_error(u, u_dense) < rtol
