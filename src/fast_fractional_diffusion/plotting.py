@@ -1,4 +1,4 @@
-"""Plotting utilities."""
+"""3D plots of the solutions."""
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -6,37 +6,26 @@ import numpy as np
 from .examples import BaseExample
 
 
-def plot_solution(ex: BaseExample, u_appr: np.ndarray):
+def plot_solution(ex: BaseExample, u_appr: np.ndarray) -> None:
     """
-    Plots 3D surfaces of the approximate and (if available) exact solutions.
+    Plots the approximate solution and, if known, the exact one as 3D surfaces.
 
     Args:
-        ex (BaseExample): The selected example.
-        u_appr (np.ndarray): 1D array containing the approximate solution.
+        ex (BaseExample): Example that was solved, with its grid.
+        u_appr (np.ndarray): Approximate solution at the final time, as a vector.
     """
-
-    # Approximate solution
-    U_appr = u_appr.reshape(ex.X.shape, order='F')
-
-    fig = plt.figure(figsize=(12, 5))
-    ax1 = fig.add_subplot(1, 2, 1, projection='3d')
-    surf1 = ax1.plot_surface(ex.X, ex.Y, U_appr, cmap='viridis', edgecolor='none')
-    ax1.set_title('Approximate solution')
-    ax1.set_xlabel('x')
-    ax1.set_ylabel('y')
-    ax1.set_zlabel('u')
-    fig.colorbar(surf1, ax=ax1, shrink=0.5, aspect=5)
-
-    # Exact solution
+    solutions = {"Approximate solution": u_appr}
     if ex.u_exact is not None:
-        U_exact = ex.u_exact.reshape(ex.X.shape, order='F')
-        ax2 = fig.add_subplot(1, 2, 2, projection='3d')
-        surf2 = ax2.plot_surface(ex.X, ex.Y, U_exact, cmap='viridis', edgecolor='none')
-        ax2.set_title('Exact solution')
-        ax2.set_xlabel('x')
-        ax2.set_ylabel('y')
-        ax2.set_zlabel('u')
-        fig.colorbar(surf2, ax=ax2, shrink=0.5, aspect=5)
+        solutions["Exact solution"] = ex.u_exact
 
-    plt.tight_layout()
+    n_plots = len(solutions)
+    fig, axes = plt.subplots(
+        1, n_plots, figsize=(6 * n_plots, 5), squeeze=False,
+        subplot_kw={"projection": "3d"}, layout="constrained"
+    )
+    for ax, (title, u) in zip(axes.flat, solutions.items()):
+        U = u.reshape(ex.X.shape, order='F')
+        surface = ax.plot_surface(ex.X, ex.Y, U, cmap="viridis")
+        ax.set(title=title, xlabel="x", ylabel="y", zlabel="u")
+        fig.colorbar(surface, ax=ax, shrink=0.5, aspect=5, pad=0.12)
     plt.show()

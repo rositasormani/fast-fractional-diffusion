@@ -55,8 +55,9 @@ def test_example3_solution():
     """
     Snapshot test: Example 3 has no exact solution, so this only checks that the solution
     does not change. The reference value is max |u| at the final time, computed with this
-    code. The tolerance (rel=1e-6) is looser than the default because the
-    solution depends on the solver tolerance (1e-8).
+    code. It is not an accurate value: with the time step of the paper (0.1) the scheme damps the
+    solution too slowly, and with smaller steps max |u| tends to zero. The tolerance (rel=1e-6) is
+    looser than the default because the solution depends on the solver tolerance (1e-8).
     """
     n = 32
     ex = Example3(n_steps=10, T=1.0, n_quad=5, eta=1e-2)
