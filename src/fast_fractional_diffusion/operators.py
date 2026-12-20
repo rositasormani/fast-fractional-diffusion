@@ -4,7 +4,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 import numpy as np
-from scipy.fft import fft, rfft, irfft, rfft2, irfft2, dst, dstn, idstn
+from scipy.fft import fft, rfft, irfft, rfft2, irfft2, dst, dstn, idstn, next_fast_len
 from scipy.sparse.linalg import LinearOperator
 
 
@@ -120,11 +120,16 @@ class Operators:
 
     def _setup_matvec(self) -> None:
         """
-        Computes the eigenvalues of Cx and Cy, the circulant matrices of size 2*nx and 2*ny that
-        embed Bx and By. Only the first half is stored (rfft): the other half is its mirror image.
+        Computes the eigenvalues of Cx and Cy, the circulant matrices that embed Bx and By. Only the
+        first half is stored (rfft): the other half is its mirror image.
         """
-        cx = np.concatenate((self.bx, [0.0], self.bx[-1:0:-1]))
-        cy = np.concatenate((self.by, [0.0], self.by[-1:0:-1]))
+        # Sizes of Cx and Cy: the embedding needs at least 2n - 1, and FFTs are fast when the length
+        # has only small prime factors. The extra entries are filled with zeros
+        self._len_x = next_fast_len(2 * self.nx - 1, real=True)
+        self._len_y = next_fast_len(2 * self.ny - 1, real=True)
+
+        cx = np.concatenate((self.bx, np.zeros(self._len_x - 2 * self.nx + 1), self.bx[-1:0:-1]))
+        cy = np.concatenate((self.by, np.zeros(self._len_y - 2 * self.ny + 1), self.by[-1:0:-1]))
         self._eigs_Cx = rfft(cx)
         self._eigs_Cy = rfft(cy)
 
@@ -165,12 +170,12 @@ class Operators:
         """
         X = x.reshape(self.nx, self.ny, order='F')
 
-        # Ax @ x: pad with zeros to length 2*nx (done by rfft), apply Cx, keep the first nx rows
-        Yx = irfft(self._eigs_Cx[:, np.newaxis] * rfft(X, 2 * self.nx, axis=0), 2 * self.nx, axis=0)
+        # Ax @ x: pad with zeros to length len_x (done by rfft), apply Cx, keep the first nx rows
+        Yx = irfft(self._eigs_Cx[:, np.newaxis] * rfft(X, self._len_x, axis=0), self._len_x, axis=0)
         Yx = Yx[:self.nx, :]
 
         # Ay @ x: the same along the second axis
-        Yy = irfft(self._eigs_Cy[np.newaxis, :] * rfft(X, 2 * self.ny, axis=1), 2 * self.ny, axis=1)
+        Yy = irfft(self._eigs_Cy[np.newaxis, :] * rfft(X, self._len_y, axis=1), self._len_y, axis=1)
         Yy = Yy[:, :self.ny]
 
         y = (Yx + Yy).ravel(order='F')

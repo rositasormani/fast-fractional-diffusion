@@ -53,7 +53,7 @@ def ex(request):
     swapped order of the Kronecker products, or of the x and y directions, would go unnoticed.
     """
     ex = request.param()
-    ex.set_grid(12, 9)
+    ex.set_grid(12, 11)
     return ex
 
 
