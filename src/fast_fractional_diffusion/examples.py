@@ -283,5 +283,12 @@ class Example3(PenalizedBaseExample):
     term f(u) = u * (1 - u). The exact solution is not known.
     """
 
+    def __init__(self, n_steps: int = 10, T: float = 0.01, n_quad: int = 5, eta: float = 1e-2):
+        """
+        The default final time is shorter than in the paper (1.0): there the solution has already
+        decayed to zero, and with only 10 steps the scheme cannot follow it.
+        """
+        super().__init__(n_steps, T, n_quad, eta)
+
     def _f(self, u: np.ndarray, t: float) -> np.ndarray:
         return u * (1.0 - u)

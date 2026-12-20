@@ -6,9 +6,6 @@ Strang and Tau preconditioners, plus GMRES with the split preconditioners for th
 Examples 2 and 3. Then it prints the relative error, if the exact solution is known, and plots the
 solution.
 
-With the time step used here, the solution of Example 3 is not accurate: the example is meant to
-compare the methods.
-
 Usage (from the repository root):
     python scripts/demo.py --example 2 --n 64
     python scripts/demo.py --help

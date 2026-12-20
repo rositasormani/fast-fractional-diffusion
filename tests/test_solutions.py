@@ -43,21 +43,18 @@ def test_error_is_small(ex, max_error):
 @pytest.mark.parametrize("ex", [Example3], indirect=True)
 def test_example3_solution(ex):
     """
-    Snapshot test: Example 3 has no exact solution, so this only checks that the solution
-    does not change. The reference value is max |u| at the final time, computed with this
-    code. It is not an accurate value: with the time step of the paper (0.1) the scheme damps the
-    solution too slowly, and with smaller steps max |u| tends to zero. The tolerance (rel=1e-6) is
-    looser than the default because the solution depends on the solver tolerance (1e-8).
+    Snapshot test: Example 3 has no exact solution, so this only checks that the solution does not
+    change. The reference value is max |u| at the final time, computed with this code. The
+    tolerance (rel=1e-6) allows for the effect of the solver tolerance (1e-8) on the solution.
     """
     u, _, _ = run_iterative_solver(ex, ex.tau, cg, rtol=1e-8, atol=0.0, reps=1)
-    assert np.abs(u).max() == pytest.approx(0.1280432641780032, rel=1e-6)
+    assert np.abs(u).max() == pytest.approx(0.1881643241605725, rel=1e-6)
 
 
 def test_dense_solver(ex):
     """
     The dense solver is exact up to round-off, while CG stops when the relative residual is below
-    rtol, so the two solutions must agree to about rtol (the largest difference is 3.6e-9, in
-    Example 3).
+    rtol, so the two solutions must agree to about rtol (the differences are a few 1e-10).
     """
     rtol = 1e-8
     u, _, _ = run_iterative_solver(ex, ex.tau, cg, rtol, atol=0.0, reps=1)

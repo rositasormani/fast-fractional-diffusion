@@ -22,9 +22,9 @@ from fast_fractional_diffusion import Example1, Example2, Example3, run_iterativ
         (Example2, 16, [9.5, 5.5, 11.5, 6.0]),
         (Example2, 32, [12.2, 6.0, 14.0, 6.0]),
         (Example2, 64, [16.2, 6.0, 19.7, 7.0]),
-        (Example3, 16, [10.0, 6.0, 11.4, 6.0]),
-        (Example3, 32, [13.1, 6.0, 14.8, 6.8]),
-        (Example3, 64, [16.6, 6.1, 19.9, 7.0]),
+        (Example3, 16, [7.0, 4.0, 6.9, 4.0]),
+        (Example3, 32, [9.7, 5.0, 9.7, 5.0]),
+        (Example3, 64, [12.6, 5.0, 12.9, 5.0]),
     ],
 )
 def test_iterations(example_class, n, expected):
