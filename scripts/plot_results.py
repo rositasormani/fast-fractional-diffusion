@@ -113,13 +113,22 @@ def main():
         df, [1], "total_time", "Time to run the whole simulation", "Total time (s)",
         args.output_dir / "total_time.png"
     )
+    
     plot_figure(
         df, [1], "iterations", "Average number of iterations per time step", "Iterations",
         args.output_dir / "iterations.png"
     )
+
     plot_figure(
         df, [2, 3], "total_time", "Time to run the whole simulation", "Total time (s)",
         args.output_dir / "total_time_penalized.png"
+    )
+
+    # Grids without the reference (CG is not run on the largest one) are left out
+    data = df[df["method"].isin(["CG", "CG + Strang", "CG + Tau"])].dropna(subset=["speedup_cg"])
+    plot_figure(
+        data, [1, 2, 3], "speedup_cg", "Speed-up over CG without preconditioner", "Speed-up",
+        args.output_dir / "speedup.png"
     )
 
 
