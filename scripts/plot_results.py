@@ -113,7 +113,7 @@ def main():
         df, [1], "total_time", "Time to run the whole simulation", "Total time (s)",
         args.output_dir / "total_time.png"
     )
-    
+
     plot_figure(
         df, [1], "iterations", "Average number of iterations per time step", "Iterations",
         args.output_dir / "iterations.png"
