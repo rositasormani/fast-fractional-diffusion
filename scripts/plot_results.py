@@ -1,5 +1,5 @@
 """
-Draws the figures of the benchmark results saved by benchmark.py, as PNG files.
+Prints the speed-ups and draws the figures (PNG files) of the results saved by benchmark.py.
 
 Usage (from the repository root):
     python scripts/plot_results.py
@@ -27,6 +27,18 @@ STYLES = {
     },
     "Dense (Cholesky)": {"color": "#444444", "marker": "D"},
 }
+
+
+def speedup(df: pd.DataFrame, reference: str) -> pd.Series:
+    """
+    Returns the speed-up of each row of df over the reference method: the total time of the
+    reference, on the same example and grid, divided by the total time of the row. It is NaN where
+    the reference was not run.
+    """
+    # Times of the reference method: one row per example and grid
+    ref = df.loc[df["method"] == reference, ["example", "n", "total_time"]]
+    merged = df.merge(ref, on=["example", "n"], how="left", suffixes=("", "_ref"))
+    return merged["total_time_ref"] / merged["total_time"]
 
 
 def plot_methods(ax: plt.Axes, df: pd.DataFrame, column: str) -> None:
@@ -90,6 +102,12 @@ def main():
 
     args.output_dir.mkdir(parents=True, exist_ok=True)
     df = pd.read_csv(args.input)
+    df["speedup_cg"] = speedup(df, "CG")
+    df["speedup_dense"] = speedup(df, "Dense (Cholesky)")
+
+    table = df[df["method"].isin(["CG + Strang", "CG + Tau"])]
+    columns = ["example", "n", "method", "speedup_cg", "speedup_dense"]
+    print(table[columns].round(1).to_string(index=False))
 
     plot_figure(
         df, [1], "total_time", "Time to run the whole simulation", "Total time (s)",
