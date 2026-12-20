@@ -124,8 +124,7 @@ def main():
         args.output_dir / "total_time_penalized.png"
     )
 
-    # Grids where the reference was not run are left out
-    data = df[df["method"].isin(["CG", "CG + Strang", "CG + Tau"])].dropna(subset=["speedup_cg"])
+    data = df[df["method"].isin(["CG", "CG + Strang", "CG + Tau"])]
     plot_figure(
         data, [1, 2, 3], "speedup_cg", "Speed-up over CG without preconditioner", "Speed-up",
         args.output_dir / "speedup.png"

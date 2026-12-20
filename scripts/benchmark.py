@@ -4,8 +4,7 @@ a CSV file, one row per (example, n, method).
 
 The methods are CG without preconditioner, CG with the Strang and Tau preconditioners, a dense
 direct solver and, for the penalized Examples 2 and 3, GMRES with the split preconditioners.
-The dense solver is skipped for n > 128, where it takes too much memory, and unpreconditioned CG for
-n > 1024, where it takes too much time.
+The dense solver is skipped for n > 128, where it takes too much memory.
 
 Usage (from the repository root):
     python scripts/benchmark.py --sizes 16 32 64 --output results/trial.csv
@@ -30,9 +29,7 @@ ATOL = 0.0    # Absolute tolerance of the iterative solvers
 
 EXAMPLES = {1: Example1, 2: Example2, 3: Example3}
 
-# Largest n for the baselines
-DENSE_MAX_N = 128               # the dense matrix takes about 2 GB at n = 128
-UNPRECONDITIONED_MAX_N = 1024   # more than one hour for the three examples at n = 1024
+DENSE_MAX_N = 128   # Largest n for the dense solver, whose matrix takes about 2 GB there
 
 
 def reps_for(n: int) -> int:
@@ -87,10 +84,8 @@ def benchmark_example(ex: BaseExample, n: int) -> list[dict]:
     ex.set_grid(n, n)
     grid_setup_time = perf_counter() - start
 
-    methods = []
-    if n <= UNPRECONDITIONED_MAX_N:
-        methods.append(("CG", cg, None))
-    methods += [
+    methods = [
+        ("CG", cg, None),
         ("CG + Strang", cg, ex.strang),
         ("CG + Tau", cg, ex.tau),
     ]
