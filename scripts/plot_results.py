@@ -124,7 +124,7 @@ def main():
         args.output_dir / "total_time_penalized.png"
     )
 
-    # Grids without the reference (CG is not run on the largest one) are left out
+    # Grids where the reference was not run are left out
     data = df[df["method"].isin(["CG", "CG + Strang", "CG + Tau"])].dropna(subset=["speedup_cg"])
     plot_figure(
         data, [1, 2, 3], "speedup_cg", "Speed-up over CG without preconditioner", "Speed-up",
