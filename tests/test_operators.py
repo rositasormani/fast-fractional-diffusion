@@ -52,8 +52,7 @@ def ex(request):
     Each example on a small grid. The grid is rectangular (nx != ny) on purpose: on a square grid a
     swapped order of the Kronecker products, or of the x and y directions, would go unnoticed.
     """
-    kwargs = {} if request.param is Example1 else {"eta": 1e-2}
-    ex = request.param(n_steps=10, T=1.0, n_quad=5, **kwargs)
+    ex = request.param()
     ex.set_grid(12, 9)
     return ex
 

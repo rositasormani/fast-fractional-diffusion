@@ -32,8 +32,7 @@ def test_iterations(example_class, n, expected):
     The expected values are in the order Strang, Tau (CG) and, for the penalized examples only,
     Strang Split, Tau Split (GMRES).
     """
-    kwargs = {} if example_class is Example1 else {"eta": 1e-2}
-    ex = example_class(n_steps=10, T=1.0, n_quad=5, **kwargs)
+    ex = example_class()
     ex.set_grid(n, n)
 
     methods = [(ex.strang, cg), (ex.tau, cg)]

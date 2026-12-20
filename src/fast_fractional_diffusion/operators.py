@@ -1,7 +1,7 @@
 """Matrix-free operators and preconditioners of the discretized problem, based on FFTs and DSTs."""
 
-from dataclasses import dataclass
 from collections.abc import Callable
+from dataclasses import dataclass
 
 import numpy as np
 from scipy.fft import fft, rfft, irfft, rfft2, irfft2, dst, dstn, idstn

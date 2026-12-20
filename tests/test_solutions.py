@@ -18,13 +18,13 @@ from fast_fractional_diffusion import (
 @pytest.fixture(params=[Example1, Example2, Example3])
 def ex(request):
     """Each example on a 32 x 32 grid."""
-    kwargs = {} if request.param is Example1 else {"eta": 1e-2}
-    ex = request.param(n_steps=10, T=1.0, n_quad=5, **kwargs)
+    ex = request.param()
     ex.set_grid(32, 32)
     return ex
 
 
 def relative_error(u, u_ref):
+    """Relative 2-norm error of u with respect to the reference solution u_ref."""
     return np.linalg.norm(u - u_ref) / np.linalg.norm(u_ref)
 
 

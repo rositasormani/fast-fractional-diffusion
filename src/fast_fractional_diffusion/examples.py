@@ -77,14 +77,16 @@ class BaseExample(ABC):
     domy: tuple[float, float]
     is_penalized: bool = False
 
-    def __init__(self, n_steps: int, T: float, n_quad: int):
+    def __init__(self, n_steps: int = 10, T: float = 1.0, n_quad: int = 5):
         """
-        Sets the time steps and the quadrature rule, which do not depend on the spatial grid.
+        Sets the time steps and the quadrature rule, which do not depend on the spatial grid. The
+        default values are those of the experiments of the paper.
 
         Args:
-            n_steps (int): Number of time steps.
-            T (float): Final time instant.
-            n_quad (int): Number of quadrature points for the distributed-order integral.
+            n_steps (int, optional): Number of time steps (default: 10).
+            T (float, optional): Final time instant (default: 1.0).
+            n_quad (int, optional): Number of quadrature points for the distributed-order integral
+                (default: 5).
         """
         self.n_steps = n_steps
         self.T = T
@@ -230,11 +232,12 @@ class PenalizedBaseExample(BaseExample):
     domy = (-b, b)
     is_penalized = True
 
-    def __init__(self, n_steps: int, T: float, n_quad: int, eta: float):
+    def __init__(self, n_steps: int = 10, T: float = 1.0, n_quad: int = 5, eta: float = 1e-2):
         """
         Args:
-            eta (float): Penalization parameter: the smaller it is, the closer to zero the solution
-                outside the ellipse. The other arguments are those of BaseExample.
+            eta (float, optional): Penalization parameter: the smaller it is, the closer to zero
+                the solution outside the ellipse (default: 1e-2). The other arguments are those of
+                BaseExample.
         """
         super().__init__(n_steps, T, n_quad)
         self.eta = eta

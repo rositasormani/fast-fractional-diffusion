@@ -2,9 +2,9 @@
 Time-stepping solvers: preconditioned iterative solvers and a dense direct baseline.
 """
 
+import warnings
 from collections.abc import Callable
 from time import perf_counter
-import warnings
 
 import numpy as np
 from scipy.linalg import cho_factor, cho_solve, toeplitz

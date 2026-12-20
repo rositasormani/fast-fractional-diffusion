@@ -28,14 +28,8 @@ from fast_fractional_diffusion import (
 from fast_fractional_diffusion.plotting import plot_solution
 
 
-# Parameters of the experiments of the paper
-N_STEPS = 10  # Number of time steps
-T = 1.0       # Final time
-N_QUAD = 5    # Quadrature points for the distributed order
-ETA = 1e-2    # Penalization parameter (Examples 2 and 3)
 RTOL = 1e-8   # Relative tolerance of the iterative solvers
 ATOL = 0.0    # Absolute tolerance of the iterative solvers
-
 REPS = 10     # Repetitions of each solve, to get reliable times
 
 EXAMPLES = {1: Example1, 2: Example2, 3: Example3}
@@ -103,11 +97,7 @@ def main():
     )
     args = parser.parse_args()
 
-    example_class = EXAMPLES[args.example]
-    if args.example == 1:
-        ex = example_class(n_steps=N_STEPS, T=T, n_quad=N_QUAD)
-    else:
-        ex = example_class(n_steps=N_STEPS, T=T, n_quad=N_QUAD, eta=ETA)
+    ex = EXAMPLES[args.example]()
 
     run_demo(ex, args.n, plot=not args.no_plot)
 

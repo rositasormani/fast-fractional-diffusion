@@ -25,11 +25,6 @@ from fast_fractional_diffusion import (
 )
 
 
-# Parameters of the experiments of the paper
-N_STEPS = 10  # Number of time steps
-T = 1.0       # Final time
-N_QUAD = 5    # Quadrature points for the distributed order
-ETA = 1e-2    # Penalization parameter (Examples 2 and 3)
 RTOL = 1e-8   # Relative tolerance of the iterative solvers
 ATOL = 0.0    # Absolute tolerance of the iterative solvers
 
@@ -150,14 +145,10 @@ def main():
 
     # Warm-up run, not saved: the first calls pay one-off costs (library loading, memory
     # allocation). Example 2 uses all three solver types (CG, GMRES and Cholesky).
-    benchmark_example(Example2(n_steps=N_STEPS, T=T, n_quad=N_QUAD, eta=ETA), 16)
+    benchmark_example(Example2(), 16)
 
     for example in args.examples:
-        example_class = EXAMPLES[example]
-        if example == 1:
-            ex = example_class(n_steps=N_STEPS, T=T, n_quad=N_QUAD)
-        else:
-            ex = example_class(n_steps=N_STEPS, T=T, n_quad=N_QUAD, eta=ETA)
+        ex = EXAMPLES[example]()
 
         for n in args.sizes:
             start = perf_counter()
