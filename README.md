@@ -29,6 +29,11 @@ match the observed behaviour. In the distributed-order version solved here, the 
 fixed but spread over an interval, here between 1 and 2; it has been applied, for instance, to
 porous media and groundwater flow.
 
+![Approximate and exact solution of Example 2](results/figures/solution.png)
+
+*[Example 2](RESULTS.md#setup) at the final time, on a disk of radius 1/4 with a 64 × 64 grid: the computed
+solution (left) matches the exact one (right).*
+
 Fractional derivatives are nonlocal: after discretization on an n × n grid, every point is
 coupled with all the points on its row and column. The coefficient matrix of the linear system
 solved at each time step is therefore far from sparse: at n = 2048 it would have about 17
@@ -57,7 +62,7 @@ The dependencies are NumPy, SciPy, pandas and Matplotlib.
 
 | Script | What it does |
 | --- | --- |
-| `scripts/demo.py` | solves one example on one grid with every iterative method and plots the solution |
+| `scripts/demo.py` | solves one example on one grid with every iterative method and plots the solution on screen or to a PNG file |
 | `scripts/benchmark.py` | runs every method on every grid and saves the results to a CSV file |
 | `scripts/plot_results.py` | draws the figures and writes the tables of the benchmark results |
 | `scripts/convergence.py` | convergence study of Example 1 |

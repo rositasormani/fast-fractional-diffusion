@@ -4,16 +4,18 @@ Demo: solves one example on an n x n grid and compares the iterative methods.
 Prints the average iterations and time per time step of CG without preconditioner and with the
 Strang and Tau preconditioners, plus GMRES with the split preconditioners for the penalized
 Examples 2 and 3. Then it prints the relative error, if the exact solution is known, and plots the
-solution.
+solution, on screen or to a PNG file.
 
 Usage (from the repository root):
     python scripts/demo.py --example 2 --n 64
+    python scripts/demo.py --example 2 --n 64 --save solution.png
     python scripts/demo.py --help
 
 For the comparison across grid sizes and with the dense solver, see benchmark.py.
 """
 
 import argparse
+from pathlib import Path
 
 import pandas as pd
 from scipy.linalg import norm
@@ -32,7 +34,9 @@ REPS = 10     # Repetitions of each solve, to get reliable times
 EXAMPLES = {1: Example1, 2: Example2, 3: Example3}
 
 
-def run_demo(ex: BaseExample, n: int, plot: bool = True) -> None:
+def run_demo(
+    ex: BaseExample, n: int, plot: bool = True, path: Path | None = None
+) -> None:
     """
     Solves the example with every method suited to it and prints the results.
 
@@ -40,6 +44,8 @@ def run_demo(ex: BaseExample, n: int, plot: bool = True) -> None:
         ex (BaseExample): Example to solve.
         n (int): Number of interior grid points along each axis.
         plot (bool, optional): Whether to plot the solution (default: True).
+        path (Path | None, optional): File where the plot is saved. If None (default),
+            the plot is shown instead.
     """
     ex.set_grid(n, n)
 
@@ -73,7 +79,7 @@ def run_demo(ex: BaseExample, n: int, plot: bool = True) -> None:
         print(f"\nRelative 2-norm error: {rel_error:.2e}")
 
     if plot:
-        plot_solution(ex, u_appr)
+        plot_solution(ex, u_appr, path)
 
 
 def main():
@@ -92,11 +98,15 @@ def main():
         "--no-plot", action="store_true",
         help="Do not plot the solution.",
     )
+    parser.add_argument(
+        "--save", type=Path, default=None,
+        help="Save the plot of the solution to this PNG file instead of showing it.",
+    )
     args = parser.parse_args()
 
     ex = EXAMPLES[args.example]()
 
-    run_demo(ex, args.n, plot=not args.no_plot)
+    run_demo(ex, args.n, plot=not args.no_plot, path=args.save)
 
 
 if __name__ == "__main__":
