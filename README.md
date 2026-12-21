@@ -103,3 +103,74 @@ python -m pytest
 The tests check the fast matrix-vector products and the preconditioners against their explicit
 matrices, the iteration counts of the preconditioned methods, and the solutions of the three
 examples, including that the dense solver gives the same solution as the iterative ones.
+
+## How it works
+
+**Discretization.** The fractional derivatives along x and y are discretized with the weighted
+and shifted Grünwald–Letnikov formulas, the integral over the fractional order α ∈ (1, 2) with
+the midpoint rule, and time with Crank–Nicolson; the scheme has order 2 in all three. Each time
+step solves a linear system
+
+$$M u^{k+1} = R u^k + \Delta t f, \qquad M = I - A_x - A_y + D,$$
+
+where $A_x = I \otimes B_x$ and $A_y = B_y \otimes I$, with $B_x$ and $B_y$ dense symmetric
+Toeplitz matrices, and $D$ is a diagonal penalization term (zero on the square). $M$ is
+symmetric positive definite, so the systems are solved with CG.
+
+**Matrix-free products.** A Toeplitz matrix is determined by its first column, and its product
+with a vector can be computed by embedding it in a circulant matrix, which the FFT diagonalizes.
+The code stores only the first columns of $B_x$ and $B_y$ and computes the products with $M$ in
+O(N log N) operations.
+
+**Preconditioners.** Replacing $B_x$ and $B_y$ in $I - A_x - A_y$, the coefficient matrix
+without the penalization term, with their Strang (circulant) or Tau approximations gives
+matrices that are diagonalized by the two-dimensional FFT or sine transform, so their inverses
+are applied in O(N log N) operations. The paper analyses the spectra of the preconditioned
+matrices with the theory of generalized locally Toeplitz (GLT) sequences.
+
+**Other domains.** Examples 2 and 3 are set on a disk. The equation is solved on the square
+that contains it, and the penalization term $D$, with entries of order $\Delta t / \eta$ at the
+grid points outside the disk, pushes the solution to zero there. The split preconditioners
+add the penalization term back: they apply the inverse of the preconditioner at the points
+inside the disk and that of the preconditioner plus the penalty at the points outside.
+They are not symmetric, so they are used with GMRES.
+
+## Repository structure
+
+```text
+├── src/fast_fractional_diffusion/
+│   ├── operators.py     # matrix-free products and preconditioners (FFT and sine transform)
+│   ├── examples.py      # discretization and the three examples
+│   ├── solvers.py       # time stepping with the iterative and the dense solvers
+│   └── plotting.py      # plot of a solution
+├── scripts/             # demo, benchmark, figures, convergence and penalization studies
+├── tests/               # pytest tests
+├── results/             # benchmark results: CSV file, tables and figures
+├── docs/paper.pdf       # the paper
+├── RESULTS.md           # results of the benchmark
+└── pyproject.toml       # package metadata and dependencies
+```
+
+## Citation
+
+If you use this code, please cite the paper:
+
+```bibtex
+@article{MazzaSerraCapizzanoSormani2024,
+  author  = {Mazza, Mariarosa and Serra-Capizzano, Stefano and Sormani, Rosita Luisa},
+  title   = {Algebra preconditionings for 2D Riesz distributed-order space-fractional diffusion
+             equations on convex domains},
+  journal = {Numerical Linear Algebra with Applications},
+  volume  = {31},
+  number  = {3},
+  pages   = {e2536},
+  doi     = {10.1002/nla.2536},
+  year    = {2024}
+}
+```
+
+## License and contact
+
+Released under the MIT License (see [LICENSE](LICENSE)). For questions or bug reports, please
+[open an issue](https://github.com/rositasormani/fast-fractional-diffusion/issues).
+Author: [Rosita Luisa Sormani](https://github.com/rositasormani).
