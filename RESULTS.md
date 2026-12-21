@@ -89,3 +89,41 @@ From the repository root, after `pip install -e .`:
 
 Most of the benchmark time is CG without preconditioner at n = 2048; `--sizes` runs a subset of
 the grids, e.g. `--sizes 16 32 64 128`.
+
+## Timings
+
+![Total time, Example 1](results/figures/total_time.png)
+
+![Total time, Examples 2 and 3](results/figures/total_time_penalized.png)
+
+Total time in seconds on three grids (a dash marks a method that was not run):
+
+| Example | n | CG | CG + Strang | CG + Tau | GMRES + Strang Split | GMRES + Tau Split | Dense (Cholesky) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 128 | 1.40 | 0.23 | 0.14 | – | – | 14 |
+| 1 | 512 | 102 | 6.73 | 2.68 | – | – | – |
+| 1 | 2048 | 11,285 | 320 | 86 | – | – | – |
+| 2 | 128 | 1.71 | 0.28 | 0.14 | 0.70 | 0.28 | 13 |
+| 2 | 512 | 128 | 9.33 | 2.51 | 21 | 4.90 | – |
+| 2 | 2048 | 12,592 | 437 | 80 | 981 | 155 | – |
+| 3 | 128 | 1.10 | 0.22 | 0.11 | 0.45 | 0.19 | 14 |
+| 3 | 512 | 70 | 6.66 | 1.81 | 12 | 3.54 | – |
+| 3 | 2048 | 7,239 | 343 | 64 | 612 | 123 | – |
+
+- **Growth with the grid.** Each time n doubles, the unknowns grow 4 times. The time of CG grows
+  8 to 11 times, because it needs twice the iterations and each one costs 4 times more; the time
+  of CG + Tau grows 5 to 6 times, close to the O(N log N) cost of an iteration, because the number
+  of iterations stays the same. The dense solver grows 18 to 28 times, and at n = 128 two thirds
+  of its time go into assembling and factorizing the matrix.
+- **Small grids.** At n = 16 the dense solver is the fastest method; from n = 32 on, CG + Strang
+  and CG + Tau overtake it.
+- **Strang and Tau.** The iterations with Strang grow with the grid, those with Tau do not: Tau
+  needs 1.6 to 1.8 times fewer at n = 16 and 5 to 8 times fewer at n = 2048. Each of its
+  iterations costs up to about 1.5 times one with Strang on the large grids, so Tau is faster
+  overall.
+- **Split preconditioners.** With the default penalization (η = 10⁻²) they are slower than their
+  non-split versions: GMRES + Tau Split takes about twice as long as CG + Tau at n = 2048, with a
+  similar number of iterations that cost more each. They pay off with a smaller η: see
+  [Performance notes](#performance-notes).
+- The bump of CG + Tau at n = 256 comes from the length of its transforms, also explained in
+  [Performance notes](#performance-notes).
