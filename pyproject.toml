@@ -18,6 +18,12 @@ dependencies = [
     "matplotlib",
 ]
 
+[project.urls]
+Homepage = "https://github.com/rositasormani/fast-fractional-diffusion"
+Repository = "https://github.com/rositasormani/fast-fractional-diffusion"
+Issues = "https://github.com/rositasormani/fast-fractional-diffusion/issues"
+Paper = "https://doi.org/10.1002/nla.2536"
+
 [project.optional-dependencies]
 dev = ["pytest"]
 
