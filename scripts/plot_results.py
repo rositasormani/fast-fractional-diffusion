@@ -29,6 +29,16 @@ STYLES = {
     "Dense (Cholesky)": {"color": "#444444", "marker": "D"},
 }
 
+# Font sizes of the figures, large enough to stay readable when a figure is shrunk to the width
+# of a web page
+FONTS = {
+    "font.size": 12,
+    "axes.titlesize": 13,
+    "figure.titlesize": 16,
+    "legend.fontsize": 12,
+    "xtick.labelsize": 11,
+}
+
 # Grids shown in the table of total times
 TABLE_SIZES = [128, 512, 2048]
 
@@ -125,18 +135,18 @@ def plot_methods(ax: plt.Axes, df: pd.DataFrame, column: str) -> None:
     ax.set_xscale("log")
     ax.set_yscale("log")
     grids = df[["n", "unknowns"]].drop_duplicates()
-    ax.set_xticks(grids["unknowns"], [f"{n}²" for n in grids["n"]])
+    ax.set_xticks(grids["unknowns"], grids["n"])
     ax.set_xticks([], minor=True)
-    ax.set_xlabel("Number of unknowns")
+    ax.set_xlabel("Grid size n (n² unknowns)")
     ax.grid(alpha=0.3)
-    ax.legend(loc="upper left")
 
 
 def plot_figure(
     df: pd.DataFrame, examples: list[int], column: str, title: str, ylabel: str, path: Path
 ) -> None:
     """
-    Draws a figure with one plot per example, side by side, and saves it to path.
+    Draws a figure with one plot per example, side by side, and one legend for all of them on the
+    right, and saves it to path.
 
     Args:
         df (pd.DataFrame): Benchmark results.
@@ -146,17 +156,28 @@ def plot_figure(
         ylabel (str): Label of the vertical axis.
         path (Path): PNG file to write.
     """
-    n_plots = len(examples)
-    fig, axes = plt.subplots(
-        1, n_plots, figsize=(1 + 6.5 * n_plots, 5), sharey=True, squeeze=False,
-        layout="constrained"
-    )
-    for ax, example in zip(axes.flat, examples):
-        plot_methods(ax, df[df["example"] == f"Example{example}"], column)
-        ax.set_title(f"Example {example}")
-    axes[0, 0].set_ylabel(ylabel)
-    fig.suptitle(title)
-    fig.savefig(path, dpi=200)
+    with plt.rc_context(FONTS):
+        fig, axes = plt.subplots(
+            1, len(examples), figsize=(15, 4.8), sharey=True, squeeze=False,
+            layout="constrained"
+        )
+        for ax, example in zip(axes.flat, examples):
+            plot_methods(ax, df[df["example"] == f"Example{example}"], column)
+            ax.set_title(f"Example {example}")
+        axes[0, 0].set_ylabel(ylabel)
+
+        # One legend for the whole figure, with the methods of all the plots in the order of STYLES
+        handles = {}
+        for ax in axes.flat:
+            for handle, label in zip(*ax.get_legend_handles_labels()):
+                handles.setdefault(label, handle)
+        labels = [method for method in STYLES if method in handles]
+        fig.legend(
+            [handles[label] for label in labels], labels, loc="outside right center",
+            ncols=1, edgecolor="#cccccc", borderpad=0.6
+        )
+        fig.suptitle(title, fontweight="bold")
+        fig.savefig(path, dpi=150, bbox_inches="tight", pad_inches=0.15)
     plt.close(fig)
 
 
@@ -192,18 +213,13 @@ def main():
     args.tables.write_text("\n\n".join(tables) + "\n", encoding="utf-8")
 
     plot_figure(
-        df, [1], "total_time", "Time to run the whole simulation", "Total time (s)",
+        df, [1, 2, 3], "total_time", "Time to run the whole simulation", "Total time (s)",
         args.output_dir / "total_time.png"
     )
 
     plot_figure(
-        df, [1], "iterations", "Average number of iterations per time step", "Iterations",
+        df, [1, 2, 3], "iterations", "Average number of iterations per time step", "Iterations",
         args.output_dir / "iterations.png"
-    )
-
-    plot_figure(
-        df, [2, 3], "total_time", "Time to run the whole simulation", "Total time (s)",
-        args.output_dir / "total_time_penalized.png"
     )
 
     data = df[df["method"].isin(["CG", "CG + Strang", "CG + Tau"])]

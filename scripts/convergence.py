@@ -20,6 +20,9 @@ from scipy.sparse.linalg import cg
 
 from fast_fractional_diffusion import Example1, run_iterative_solver
 
+# Same font sizes as the figures of the benchmark (plot_results.py, in this folder)
+from plot_results import FONTS
+
 
 SIZES = [16, 32, 64, 128, 256]   # Grid points along each axis
 RTOL = 1e-10                     # Well below the discretization errors
@@ -47,23 +50,27 @@ def convergence_study(sizes: list[int]) -> pd.DataFrame:
 
 def plot_convergence(df: pd.DataFrame, path: Path) -> None:
     """Draws the errors in df against n, with a reference line of order 2, and saves it to path."""
-    fig, ax = plt.subplots(figsize=(7.5, 5), layout="constrained")
-    ax.plot(df["n"], df["error"], marker="o", linewidth=3, color="#257de0", label="Relative error")
+    with plt.rc_context(FONTS):
+        fig, ax = plt.subplots(figsize=(6.5, 4.8), layout="constrained")
+        ax.plot(
+            df["n"], df["error"], marker="o", linewidth=3, color="#257de0", label="Relative error"
+        )
 
-    # Reference line: an error that decreases as 1 / n^2
-    reference = 0.5 * df["error"][0] * (df["n"][0] / df["n"])**2
-    ax.plot(df["n"], reference, linestyle="--", color="#444444", label="Order 2")
+        # Reference line: an error that decreases as 1 / n^2
+        reference = 0.5 * df["error"][0] * (df["n"][0] / df["n"])**2
+        ax.plot(df["n"], reference, linestyle="--", color="#444444", label="Order 2")
 
-    ax.set_xscale("log")
-    ax.set_yscale("log")
-    ax.set_xticks(df["n"], df["n"])
-    ax.set_xticks([], minor=True)
-    ax.set_xlabel("Grid points along each axis (n)")
-    ax.set_ylabel("Relative 2-norm error")
-    ax.set_title("Example 1: error when grid, time steps and quadrature are refined together")
-    ax.grid(alpha=0.3)
-    ax.legend()
-    fig.savefig(path, dpi=200)
+        ax.set_xscale("log")
+        ax.set_yscale("log")
+        ax.set_xticks(df["n"], df["n"])
+        ax.set_xticks([], minor=True)
+        ax.set_xlabel("Grid size n (n² unknowns)")
+        ax.set_ylabel("Relative 2-norm error")
+        ax.set_title("Grid, time steps and quadrature refined together")
+        ax.grid(alpha=0.3)
+        ax.legend()
+        fig.suptitle("Convergence of Example 1", fontweight="bold")
+        fig.savefig(path, dpi=150, bbox_inches="tight", pad_inches=0.15)
     plt.close(fig)
 
 

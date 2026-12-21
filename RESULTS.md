@@ -10,9 +10,8 @@ The Strang and Tau preconditioners make the simulation up to **157 times faster*
 conjugate gradient method (CG) without preconditioner. On the largest grid, 2048 × 2048 points
 (4.2 million unknowns), Example 2 takes 3.5 hours with CG and 80 seconds with CG + Tau.
 
-The three examples are fractional diffusion problems from
-[the paper](https://doi.org/10.1002/nla.2536): on a square (Example 1), on a disk (Example 2) and
-on a disk with a nonlinear source term (Example 3).
+The three examples are fractional diffusion problems from the paper: on a square (Example 1),
+on a disk (Example 2) and on a disk with a nonlinear source term (Example 3).
 
 ![Speed-up over CG without preconditioner](results/figures/speedup.png)
 
@@ -92,9 +91,7 @@ the grids, e.g. `--sizes 16 32 64 128`.
 
 ## Timings
 
-![Total time, Example 1](results/figures/total_time.png)
-
-![Total time, Examples 2 and 3](results/figures/total_time_penalized.png)
+![Total time of every method](results/figures/total_time.png)
 
 Total time in seconds on three grids (a dash marks a method that was not run):
 
@@ -130,7 +127,7 @@ Total time in seconds on three grids (a dash marks a method that was not run):
 
 ## Iterations
 
-![Iterations per time step, Example 1](results/figures/iterations.png)
+![Iterations per time step](results/figures/iterations.png)
 
 The number of iterations explains the speed-ups:
 
@@ -163,7 +160,7 @@ quadrature points together, since each of them has order 2 and refining one alon
 the others unchanged. It starts from the 5 quadrature points of the paper on a 16 × 16 grid and
 doubles all three each time, so an n × n grid gets 5n/16 time steps and quadrature points.
 
-![Convergence of Example 1](results/figures/convergence.png)
+<img src="results/figures/convergence.png" alt="Convergence of Example 1" width="44%">
 
 | n | Time steps and quadrature points | Relative error | Order |
 | --- | --- | --- | --- |
@@ -228,3 +225,33 @@ The penalization parameter η sets how strongly the solution is pushed to zero o
   only a little: at η = 10⁻⁶, a time step takes 166 ms with GMRES + Strang Split and 183 ms with
   GMRES + Tau Split, against 198 ms with CG + Tau (measured separately). With the default
   η = 10⁻² the non-split versions are about twice as fast.
+
+## Comparison with the paper
+
+This repository implements the methods of the paper in Python, starting from the MATLAB code
+used there, and extends its experiments: the comparison with CG without preconditioner and with
+a dense direct solver, the grid n = 2048, the convergence study and the study of the
+penalization parameter are not in the paper.
+
+Where the computations are the same, the results match: in Example 1 the iterations of
+CG + Strang and CG + Tau agree with Table 1 of the paper within 0.2 on every grid from n = 16 to
+1024, and those of CG + Tau in Example 2 agree with Table 2. The differences are:
+
+- **Stopping rule of GMRES.** MATLAB's `gmres` stops when the preconditioned residual is below
+  the tolerance; SciPy's also requires the true residual to be. The SciPy rule gives the same
+  accuracy as CG, which makes the comparison fair, but GMRES needs more iterations than in the
+  paper: in Example 2, GMRES + Strang Split takes 66.9 iterations at n = 1024 against 31.0.
+- **Domain of Examples 2 and 3.** The MATLAB code solved the equation on the square
+  [−a − 1/(n + 1), a + 1/(n + 1)]², slightly larger than the [−a, a]² of the paper, which this code
+  uses. This changes the iterations of CG + Strang in Example 2 a little (9.5 against 10.0 at
+  n = 16); with the MATLAB square they match the paper.
+- **First time step.** The source term is evaluated at the midpoint of each time step, by
+  extrapolation from the current and the previous solution. At the first step there is no
+  previous solution: the paper computes one with an explicit step, which is unstable on these
+  grids, while this code uses the initial solution. This only affects Example 3, whose source
+  term depends on the solution.
+- **Final time of Example 3.** The paper uses T = 1 with 10 time steps. The solution of
+  Example 3 decays to almost zero long before T = 1, and with time steps of 0.1 Crank–Nicolson
+  makes it oscillate in sign instead. This code uses T = 0.01, still with 10 time steps, where
+  the solution is meaningful. The results of Example 3 are therefore not comparable with
+  Table 4 of the paper.
