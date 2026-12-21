@@ -1,5 +1,7 @@
 # Fast solvers for fractional diffusion equations
 
+[![Tests](https://github.com/rositasormani/fast-fractional-diffusion/actions/workflows/tests.yml/badge.svg)](https://github.com/rositasormani/fast-fractional-diffusion/actions/workflows/tests.yml)
+
 Python solvers for two-dimensional fractional diffusion equations, accelerated with structured
 preconditioners: on a 2048 × 2048 grid, a simulation that takes 3.5 hours with the plain
 conjugate gradient method takes 80 seconds.
