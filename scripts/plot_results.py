@@ -59,6 +59,15 @@ def markdown_table(df: pd.DataFrame) -> str:
     return "\n".join([header, separator, *rows])
 
 
+def number_examples(table: pd.DataFrame) -> pd.DataFrame:
+    """
+    Replaces the class names in the column example of table (Example1, ...) with the numbers of the
+    examples, under the header Example, which reads better in the tables of RESULTS.md.
+    """
+    table["example"] = table["example"].str.removeprefix("Example")
+    return table.rename(columns={"example": "Example"})
+
+
 def summary_table(df: pd.DataFrame) -> pd.DataFrame:
     """
     Returns one row per example with the headline speed-ups: Strang and Tau over CG on the largest
@@ -76,7 +85,7 @@ def summary_table(df: pd.DataFrame) -> pd.DataFrame:
         f"Tau vs CG (n = {n_max})": largest["CG + Tau"],
         f"Tau vs dense (n = {n_dense})": dense["CG + Tau"],
     })
-    return table.reset_index()
+    return number_examples(table.reset_index())
 
 
 def format_time(seconds: float) -> str:
@@ -101,7 +110,7 @@ def times_table(df: pd.DataFrame, sizes: list[int]) -> pd.DataFrame:
     table = data.pivot(index=["example", "n"], columns="method", values="total_time")
     table = table.reindex(columns=list(STYLES))
     table = table.map(format_time)
-    return table.reset_index()
+    return number_examples(table.reset_index())
 
 
 def plot_methods(ax: plt.Axes, df: pd.DataFrame, column: str) -> None:
