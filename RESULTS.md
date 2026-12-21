@@ -123,8 +123,8 @@ Total time in seconds on three grids (a dash marks a method that was not run):
   overall.
 - **Split preconditioners.** With the default penalization (η = 10⁻²) they are slower than their
   non-split versions: GMRES + Tau Split takes about twice as long as CG + Tau at n = 2048, with a
-  similar number of iterations that cost more each. They pay off with a smaller η: see
-  [Performance notes](#performance-notes).
+  similar number of iterations that cost more each. They need fewer iterations with a smaller η,
+  but are only slightly faster: see [Performance notes](#performance-notes).
 - The bump of CG + Tau at n = 256 comes from the length of its transforms, also explained in
   [Performance notes](#performance-notes).
 
@@ -175,3 +175,56 @@ doubles all three each time, so an n × n grid gets 5n/16 time steps and quadrat
 
 The error decreases 4 times each time n doubles: the scheme has order 2 in space, time and
 quadrature, as expected.
+
+## Performance notes
+
+### Length of the transforms
+
+The cost of a fast transform depends on the prime factors of its length: it is lowest for
+products of small primes and grows for lengths with a large prime factor. The Strang
+preconditioner uses FFTs of length n, while SciPy computes the sine transform of the Tau
+preconditioner with an FFT of length 2(n + 1). With n a power of 2, Strang gets the best lengths
+and Tau gets n + 1, which can have large prime factors. Cost of one application of the
+preconditioner, in nanoseconds per unknown (measured separately):
+
+| n | n + 1 | Strang | Tau |
+| --- | --- | --- | --- |
+| 255 | 256 = 2⁸ | 28 | 20 |
+| 256 | 257 (prime) | 17 | 166 |
+| 511 | 512 = 2⁹ | 53 | 33 |
+| 512 | 513 = 3³ · 19 | 25 | 49 |
+| 1023 | 1024 = 2¹⁰ | 38 | 46 |
+| 1024 | 1025 = 5² · 41 | 41 | 97 |
+| 2047 | 2048 = 2¹¹ | 84 | 56 |
+| 2048 | 2049 = 3 · 683 | 69 | 137 |
+
+At n = 256 one application of Tau costs 8 times more than at n = 255, since 257 is prime: this is
+the bump of CG + Tau in the timing figures. At n = 2048 it costs 2.5 times more than at
+n = 2047, so the speed-ups of Tau on the largest grid are conservative. The grids are kept at
+powers of 2 anyway: they favour neither preconditioner overall and match the paper.
+
+### Split preconditioners and the penalization parameter
+
+The penalization parameter η sets how strongly the solution is pushed to zero outside the disk.
+`scripts/penalization.py` solves Example 2 on a 128 × 128 grid for decreasing values of η:
+
+| η | Error | CG | CG + Strang | CG + Tau | GMRES + Strang Split | GMRES + Tau Split |
+| --- | --- | --- | --- | --- | --- | --- |
+| 10⁻² | 8.4 × 10⁻³ | 161.9 | 20.3 | 6.0 | 27.7 | 7.0 |
+| 10⁻³ | 6.4 × 10⁻³ | 157.2 | 20.7 | 8.0 | 24.5 | 8.6 |
+| 10⁻⁴ | 2.9 × 10⁻³ | 147.2 | 25.4 | 14.9 | 26.9 | 15.0 |
+| 10⁻⁵ | 1.8 × 10⁻³ | 162.3 | 53.7 | 38.8 | 33.0 | 22.3 |
+| 10⁻⁶ | 1.7 × 10⁻³ | 242.5 | 146.0 | 91.9 | 44.3 | 32.6 |
+
+(mean iterations per time step)
+
+- The error decreases with η until about 10⁻⁵, where the discretization error dominates: a
+  smaller η brings no further accuracy.
+- A smaller η makes the matrix harder to precondition: the iterations of CG + Strang and
+  CG + Tau grow quickly below 10⁻⁴.
+- The split preconditioners, which account for the penalization term, grow much more slowly: at
+  η = 10⁻⁶ GMRES + Tau Split needs 33 iterations against 92 for CG + Tau. Each of their
+  iterations costs more, though (GMRES and a more expensive preconditioner), so the time drops
+  only a little: at η = 10⁻⁶, a time step takes 166 ms with GMRES + Strang Split and 183 ms with
+  GMRES + Tau Split, against 198 ms with CG + Tau (measured separately). With the default
+  η = 10⁻² the non-split versions are about twice as fast.
