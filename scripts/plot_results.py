@@ -1,5 +1,6 @@
 """
-Prints the speed-ups and draws the figures (PNG files) of the results saved by benchmark.py.
+Writes the tables (Markdown file) and draws the figures (PNG files) of the results saved by
+benchmark.py.
 
 Usage (from the repository root):
     python scripts/plot_results.py
@@ -28,6 +29,9 @@ STYLES = {
     "Dense (Cholesky)": {"color": "#444444", "marker": "D"},
 }
 
+# Grids shown in the table of total times
+TABLE_SIZES = [128, 512, 2048]
+
 
 def speedup(df: pd.DataFrame, reference: str) -> pd.Series:
     """
@@ -39,6 +43,65 @@ def speedup(df: pd.DataFrame, reference: str) -> pd.Series:
     ref = df.loc[df["method"] == reference, ["example", "n", "total_time"]]
     merged = df.merge(ref, on=["example", "n"], how="left", suffixes=("", "_ref"))
     return merged["total_time_ref"] / merged["total_time"]
+
+
+def markdown_table(df: pd.DataFrame) -> str:
+    """
+    Returns df as a Markdown table, with the column names as header. The values are written with
+    str, so the caller formats the numbers before passing df.
+    """
+    header = "| " + " | ".join(df.columns) + " |"
+    separator = "| " + " | ".join(["---"] * len(df.columns)) + " |"
+    rows = [
+        "| " + " | ".join(str(value) for value in row) + " |"
+        for row in df.itertuples(index=False)
+    ]
+    return "\n".join([header, separator, *rows])
+
+
+def summary_table(df: pd.DataFrame) -> pd.DataFrame:
+    """
+    Returns one row per example with the headline speed-ups: Strang and Tau over CG on the largest
+    grid, and Tau over the dense solver on the largest grid where the dense solver was run. df must
+    have the columns speedup_cg and speedup_dense.
+    """
+    n_max = df["n"].max()
+    n_dense = df.loc[df["method"] == "Dense (Cholesky)", "n"].max()
+
+    largest = df[df["n"] == n_max].pivot(index="example", columns="method", values="speedup_cg")
+    dense = df[df["n"] == n_dense].pivot(index="example", columns="method", values="speedup_dense")
+
+    table = pd.DataFrame({
+        f"Strang vs CG (n = {n_max})": largest["CG + Strang"],
+        f"Tau vs CG (n = {n_max})": largest["CG + Tau"],
+        f"Tau vs dense (n = {n_dense})": dense["CG + Tau"],
+    })
+    return table.reset_index()
+
+
+def format_time(seconds: float) -> str:
+    """
+    Returns a time in seconds as text for a table: two decimals below 10 s, none above, with a
+    thousands separator. A missing time (NaN, the method was not run) becomes a dash.
+    """
+    if pd.isna(seconds):
+        return "–"
+    if seconds < 10:
+        return f"{seconds:.2f}"
+    return f"{seconds:,.0f}"
+
+
+def times_table(df: pd.DataFrame, sizes: list[int]) -> pd.DataFrame:
+    """
+    Returns the total times of every method on the given grids, formatted as text: one row per
+    example and grid, one column per method in the order of STYLES. A dash marks a method that
+    was not run.
+    """
+    data = df[df["n"].isin(sizes)]
+    table = data.pivot(index=["example", "n"], columns="method", values="total_time")
+    table = table.reindex(columns=list(STYLES))
+    table = table.map(format_time)
+    return table.reset_index()
 
 
 def plot_methods(ax: plt.Axes, df: pd.DataFrame, column: str) -> None:
@@ -89,7 +152,9 @@ def plot_figure(
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Draw the figures of the benchmark results.")
+    parser = argparse.ArgumentParser(
+        description="Write the tables and draw the figures of the benchmark results."
+    )
     parser.add_argument(
         "--input", type=Path, default=Path("results/benchmark.csv"),
         help="Input CSV file with benchmark results (default: results/benchmark.csv)."
@@ -98,6 +163,10 @@ def main():
         "--output-dir", type=Path, default=Path("results/figures"),
         help="Directory to save the figures (default: results/figures)."
     )
+    parser.add_argument(
+        "--tables", type=Path, default=Path("results/tables.md"),
+        help="File in which to save the tables (default: results/tables.md)."
+    )
     args = parser.parse_args()
 
     args.output_dir.mkdir(parents=True, exist_ok=True)
@@ -105,9 +174,13 @@ def main():
     df["speedup_cg"] = speedup(df, "CG")
     df["speedup_dense"] = speedup(df, "Dense (Cholesky)")
 
-    table = df[df["method"].isin(["CG + Strang", "CG + Tau"])]
-    columns = ["example", "n", "method", "speedup_cg", "speedup_dense"]
-    print(table[columns].round(1).to_string(index=False))
+    tables = [
+        "## Speed-ups",
+        markdown_table(summary_table(df).round(1)),
+        "## Total time (s)",
+        markdown_table(times_table(df, TABLE_SIZES)),
+    ]
+    args.tables.write_text("\n\n".join(tables) + "\n", encoding="utf-8")
 
     plot_figure(
         df, [1], "total_time", "Time to run the whole simulation", "Total time (s)",
