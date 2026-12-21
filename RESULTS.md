@@ -145,3 +145,33 @@ Since the number of iterations of CG + Tau does not depend on the grid, its tota
 with the cost of one iteration, O(N log N). The split variants behave like their non-split
 versions: GMRES + Tau Split stays between 4 and 9 iterations, while GMRES + Strang Split grows
 like CG + Strang.
+
+## Accuracy
+
+All the methods give the same error: on Examples 1 and 2 (Example 3 has no exact solution), the
+relative errors of the different methods differ by less than 10⁻⁶ of their value. The speed-up
+costs no accuracy.
+
+With the parameters of the paper (10 time steps and 5 quadrature points), refining the grid
+alone does not reduce the error below a plateau: about 3.2 × 10⁻³ for Example 1 from n = 128 on,
+where the errors of the time steps and of the quadrature dominate, and about 8.2 × 10⁻³ for
+Example 2, where the penalization with η = 10⁻² dominates (see
+[Performance notes](#performance-notes)).
+
+To check the discretization, `scripts/convergence.py` refines the grid, the time steps and the
+quadrature points together, since each of them has order 2 and refining one alone would leave
+the others unchanged. It starts from the 5 quadrature points of the paper on a 16 × 16 grid and
+doubles all three each time, so an n × n grid gets 5n/16 time steps and quadrature points.
+
+![Convergence of Example 1](results/figures/convergence.png)
+
+| n | Time steps and quadrature points | Relative error | Order |
+| --- | --- | --- | --- |
+| 16 | 5 | 7.39 × 10⁻³ | – |
+| 32 | 10 | 1.78 × 10⁻³ | 2.05 |
+| 64 | 20 | 4.55 × 10⁻⁴ | 1.97 |
+| 128 | 40 | 1.14 × 10⁻⁴ | 2.00 |
+| 256 | 80 | 2.83 × 10⁻⁵ | 2.01 |
+
+The error decreases 4 times each time n doubles: the scheme has order 2 in space, time and
+quadrature, as expected.
