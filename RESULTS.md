@@ -127,3 +127,21 @@ Total time in seconds on three grids (a dash marks a method that was not run):
   [Performance notes](#performance-notes).
 - The bump of CG + Tau at n = 256 comes from the length of its transforms, also explained in
   [Performance notes](#performance-notes).
+
+## Iterations
+
+![Iterations per time step, Example 1](results/figures/iterations.png)
+
+The number of iterations explains the speed-ups:
+
+- **CG** needs almost twice the iterations each time n doubles (1.84 to 1.92 times): at
+  n = 2048 it takes 1809, 2008 and 1151 iterations per time step in Examples 1, 2 and 3.
+- **CG + Strang** grows much more slowly, about 1.25 times per doubling, but it still grows:
+  38, 53 and 40 iterations at n = 2048.
+- **CG + Tau** needs between 4 and 7 iterations on every grid and in every example: refining the
+  grid from 16 × 16 to 2048 × 2048 points adds at most 2 iterations.
+
+Since the number of iterations of CG + Tau does not depend on the grid, its total time grows only
+with the cost of one iteration, O(N log N). The split variants behave like their non-split
+versions: GMRES + Tau Split stays between 4 and 9 iterations, while GMRES + Strang Split grows
+like CG + Strang.
