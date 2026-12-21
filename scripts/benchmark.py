@@ -6,6 +6,9 @@ The methods are CG without preconditioner, CG with the Strang and Tau preconditi
 direct solver and, for the penalized Examples 2 and 3, GMRES with the split preconditioners.
 The dense solver is skipped for n > 128, where it takes too much memory.
 
+The full run, with the default sizes, takes about 11 hours, mostly for unpreconditioned CG at
+n = 2048: add --sizes to run a subset.
+
 Usage (from the repository root):
     python scripts/benchmark.py --sizes 16 32 64 --output results/trial.csv
     python scripts/benchmark.py --help
@@ -118,8 +121,8 @@ def main():
         help="Examples to solve (default: all).",
     )
     parser.add_argument(
-        "--sizes", type=int, nargs="+", default=[16, 32, 64, 128, 256, 512, 1024],
-        help="Numbers of grid points along each axis (default: powers of 2 from 16 to 1024).",
+        "--sizes", type=int, nargs="+", default=[16, 32, 64, 128, 256, 512, 1024, 2048],
+        help="Numbers of grid points along each axis (default: powers of 2 from 16 to 2048).",
     )
     parser.add_argument(
         "--output", type=Path, default=Path("results/benchmark.csv"),
